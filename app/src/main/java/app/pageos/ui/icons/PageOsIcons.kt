@@ -29,4 +29,8 @@ object PageOsIcons {
         moveTo(12f, 5f); lineTo(12f, 19f)
         moveTo(5f, 12f); lineTo(19f, 12f)
     }
+
+    val ChevronDown: ImageVector = stroke("chevron-down") {
+        moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f)
+    }
 }

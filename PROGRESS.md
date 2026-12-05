@@ -8,17 +8,21 @@ Phases from the spec. Each ends with something usable on the phone.
 - Theme tokens from the canvas (dark/light chrome, 4 page themes, fallback cover palette), Geist bundled
 - Library screen: header with Search / Import, empty state, 3-column shelf grid with typographic covers (ready for Phase 2)
 - Unit tests: shelf labels (`New` / `62%` / `Finished`)
-- Not yet on the phone: no device was connected. Run `./gradlew installDebug` once adb sees it.
 
-## Phase 2 — Import + shelf  ⏭ next
-- [ ] Add Readium (`readium-shared`, `readium-streamer`) — decide submodule vs Maven first (spec wants a submodule for patching; Maven is fine until we need to patch)
-- [ ] Import: SAF file picker on `+`, `ACTION_SEND` share target, `ACTION_VIEW` "Open with" for `application/epub+zip`
-- [ ] Copy to `filesDir/books/<id>.epub`, SHA-256 dedupe, parse title/author/language/cover off the main thread
-- [ ] Invalid file → delete copy, snackbar "Not a valid EPUB"; success → snackbar "Added *Title*" with Open
-- [ ] Coil for real covers; Continue Reading hero (cover, %, time left)
-- [ ] Sort (recent/title/author), filter (reading/unread/finished), long-press menu (details, mark finished, delete)
+## Phase 2 — Import + shelf  ✅ code done, ⏳ untested on device (2026-12-05)
+- Readium 3.3.0 importer (`data/importer/ReadiumBookImporter.kt`): stream-copy + SHA-256, dedupe, parse title/author/language/cover, cover → JPEG ≤1200px; invalid files leave nothing behind
+- `ImportController`: one import at a time (mutex), results on a buffered channel so cold-start "Open with" snackbars aren't lost
+- Intents: VIEW (epub, octet-stream *.epub), SEND, SEND_MULTIPLE → MainActivity → ImportController
+- Library: + picker (multi), snackbars (Added *Title* · Open / Already on your shelf / Not a valid EPUB), Coil covers with typographic fallback, Continue Reading hero (% only until Phase 3), filter segments + Sort menu, long-press sheet (Details, Mark finished/unread, Delete w/ confirm)
+- "Mark as unread" resets progress and saved position
+- Tests: 21 unit tests (shelf labels, shelf query, repository delete/status, importer helpers)
+- To verify on the phone: import via picker, share sheet, browser "Open with"; duplicate; a non-EPUB; delete
 
-## Phase 3 — Reader core
+## Phase 3 — Reader core  ⏭ next
+- [ ] `ReaderEngine` interface + Readium `EpubNavigatorFragment` in `AndroidFragment`
+- [ ] Tap zones (thirds) + swipe via input listener, immersive mode
+- [ ] Save `lastLocator` (debounced 500 ms + onPause), resume with `goTo`; status READING, lastOpenedAt
+- [ ] Footer: chapter progress, % of book; test: open at page 1, turn, kill app, reopen
 ## Phase 4 — Kindle polish
 ## Phase 5 — Reading tools
 ## Phase 6 — Optional (PDF, stats export)

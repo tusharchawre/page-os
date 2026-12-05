@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PageOS mark from the design canvas (Logo artboard): one continuous outline of an open book. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="525" android:scaleX="0.493" android:scaleY="0.493" android:translateY="-13">
+        <path android:pathData="M512 330 C430 280 320 270 212 290 V720 C320 700 430 710 512 760 C594 710 704 700 812 720 V290 C704 270 594 280 512 330 Z M512 330 V760"
+            android:strokeColor="#000000" android:strokeWidth="52"
+            android:strokeLineJoin="round" android:strokeLineCap="round" />
+    </group>
+</vector>

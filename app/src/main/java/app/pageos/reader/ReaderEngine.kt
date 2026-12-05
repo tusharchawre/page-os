@@ -87,6 +87,37 @@ data class PageInfo(val index: Int, val count: Int)
 data class PinchEvent(val scale: Float, val ended: Boolean)
 
 /**
+ * A span of text: where it is plus the quoted words (and a little context), so any engine can re-find it.
+ * Stored as JSON in `highlights.locator`.
+ */
+@Serializable
+data class TextAnchor(
+    val location: BookLocation,
+    val highlight: String,
+    val before: String? = null,
+    val after: String? = null,
+) {
+    fun toJson(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        fun fromJson(s: String?): TextAnchor? =
+            s?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
+    }
+}
+
+/** Items in the text-selection menu the engine shows after a long-press. Copy is handled by the engine itself. */
+enum class SelectionAction { Highlight, Define }
+
+/** The reader picked [action] for the selected text. The selection stays until [ReaderEngine.clearSelection]. */
+data class SelectionRequest(val action: SelectionAction, val anchor: TextAnchor)
+
+/** A highlight to draw on the page; [id] is the `highlights` row id, [color] is ARGB. */
+data class HighlightMark(val id: Long, val anchor: TextAnchor, val color: Int)
+
+data class SearchHit(val anchor: TextAnchor, val chapterTitle: String?, val totalProgression: Double?)
+
+/**
  * Everything the reader screen needs from a rendering engine. Screens and ViewModels use only this;
  * Readium stays behind it so it can be swapped out (spec: "Control and no lock-in").
  * One instance per opened book; created by [ReaderEngine.Factory], owned by the reader ViewModel.
@@ -115,6 +146,26 @@ interface ReaderEngine {
     val pinch: Flow<PinchEvent> get() = emptyFlow()
 
     fun goTo(location: BookLocation)
+
+    /** Jump to a text span (highlight, search hit) and bring it on screen. */
+    fun goTo(anchor: TextAnchor) = goTo(anchor.location)
+
+    /** Long-press selection menu choices (Highlight, Define). */
+    val selectionRequests: Flow<SelectionRequest> get() = emptyFlow()
+
+    fun clearSelection() {}
+
+    /** Replaces every highlight drawn on the page. Call again whenever the list changes. */
+    fun setHighlights(marks: List<HighlightMark>) {}
+
+    /** Taps on a drawn highlight, by [HighlightMark.id]. */
+    val highlightTaps: Flow<Long> get() = emptyFlow()
+
+    /**
+     * Searches the whole book. Emits the growing list of hits as chapters are searched, then completes.
+     * Collecting a new search cancels the previous one.
+     */
+    fun search(query: String): Flow<List<SearchHit>> = emptyFlow()
 
     /** Jump to a 0..1 position in the whole book (scrubber). */
     fun goToProgression(totalProgression: Double) {}

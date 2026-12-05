@@ -14,3 +14,11 @@ class BookLocationTest {
     @Test fun badJsonIsNull() = assertNull(BookLocation.fromJson("not json"))
     @Test fun nullIsNull() = assertNull(BookLocation.fromJson(null))
 }
+
+class TextAnchorTest {
+    @Test fun roundTrips() {
+        val a = TextAnchor(BookLocation("a.xhtml", 0.5), "the fiercest boars", "encounter ", ". At the")
+        assertEquals(a, TextAnchor.fromJson(a.toJson()))
+    }
+    @Test fun badJsonIsNull() = assertNull(TextAnchor.fromJson("{"))
+}

@@ -8,7 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
 import app.pageos.data.importer.ImportController
-import app.pageos.ui.library.LibraryScreen
+import app.pageos.ui.AppNav
 import app.pageos.ui.theme.PageOsTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -24,7 +24,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) handleImportIntent(intent)
         setContent {
             PageOsTheme {
-                LibraryScreen()
+                AppNav()
             }
         }
     }

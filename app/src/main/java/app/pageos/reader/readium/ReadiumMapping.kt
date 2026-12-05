@@ -54,11 +54,12 @@ internal fun bookLocationOf(
     textSnippet = snippetOf(highlight, before, after),
 )
 
-internal fun Locator.toBookLocation() = bookLocationOf(
+/** [chapterTitles] fills in when Readium has no title (it only matches TOC hrefs exactly, fragments included). */
+internal fun Locator.toBookLocation(chapterTitles: Map<String, String> = emptyMap()) = bookLocationOf(
     href = href.toString(),
     progression = locations.progression,
     totalProgression = locations.totalProgression,
-    title = title,
+    title = title?.takeIf { it.isNotBlank() } ?: chapterTitles[withoutFragment(href.toString())],
     highlight = text.highlight,
     before = text.before,
     after = text.after,
@@ -93,3 +94,49 @@ internal fun ReaderPrefs.toEpubPreferences() = EpubPreferences(
     columnCount = ColumnCount.ONE,
     spread = Spread.NEVER,
 )
+
+internal fun withoutFragment(href: String) = href.substringBefore('#')
+
+/**
+ * Chapter title for every reading-order href: the first TOC entry pointing into that file, else the
+ * title carried over from the nearest earlier file. Files before any TOC entry get none.
+ * [toc] is the flattened table of contents, in reading order, as (href, title).
+ */
+internal fun chapterTitles(readingOrder: List<String>, toc: List<Pair<String, String?>>): Map<String, String> {
+    val firstTitleByFile = LinkedHashMap<String, String>()
+    for ((href, title) in toc) {
+        val t = title?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        firstTitleByFile.putIfAbsent(withoutFragment(href), t)
+    }
+    val result = HashMap<String, String>()
+    var current: String? = null
+    for (href in readingOrder.map(::withoutFragment)) {
+        current = firstTitleByFile[href] ?: current
+        current?.let { result[href] = it }
+    }
+    return result
+}
+
+internal const val MAX_LEADING_SKIPS = 3
+private const val COVER_TEXT_MAX = 40
+private val HEAD = Regex("(?is)<head\\b.*?</head>|<script\\b.*?</script>|<style\\b.*?</style>")
+private val TAG = Regex("(?s)<[^>]*>")
+private val ENTITY = Regex("&(nbsp|#160|#xa0);", RegexOption.IGNORE_CASE)
+private val IMAGE = Regex("(?i)<(img|svg|image)\\b")
+
+/** A page with no text, or just an image and a caption-sized scrap of text (a cover or title plate). */
+internal fun looksLikeCoverOrBlank(html: String): Boolean {
+    val text = TAG.replace(HEAD.replace(html, " "), " ").let { ENTITY.replace(it, " ") }
+        .replace(Regex("\\s+"), " ").trim()
+    return text.isEmpty() || (text.length < COVER_TEXT_MAX && IMAGE.containsMatchIn(html))
+}
+
+/**
+ * Index of the first real content page: skips up to [MAX_LEADING_SKIPS] leading cover/blank items.
+ * [isCoverOrBlank] is asked lazily, in order (inline so it can suspend).
+ */
+internal inline fun firstContentIndex(count: Int, isCoverOrBlank: (Int) -> Boolean): Int {
+    var i = 0
+    while (i < minOf(MAX_LEADING_SKIPS, count - 1) && isCoverOrBlank(i)) i++
+    return i
+}

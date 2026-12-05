@@ -29,6 +29,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
@@ -54,6 +55,7 @@ class ReadiumReaderEngine(
     private var navigatorFactory: EpubNavigatorFactory? = null
     private val prefs = MutableStateFlow(ReaderPrefs())
     private var closed = false
+    private var titlesByHref: Map<String, String> = emptyMap()
 
     /** Where the next navigator starts: the open/goTo target, then the last page shown. */
     private var resumeLocator: Locator? = null
@@ -65,14 +67,20 @@ class ReadiumReaderEngine(
     internal val pageArgb: Int get() = prefs.value.theme.bg.toArgb()
 
     override suspend fun open(filePath: String, at: BookLocation?): Boolean {
-        val pub = withContext(Dispatchers.IO) {
+        val opened = withContext(Dispatchers.IO) {
             val asset = assetRetriever.retrieve(File(filePath)).getOrNull() ?: return@withContext null
             val pub = publicationOpener.open(asset, allowUserInteraction = false).getOrNull()
                 ?: run { asset.close(); return@withContext null }
             // Computed once and cached; the navigator reads it when it's created on the main thread.
             pub.positionsByReadingOrder()
-            pub
+            val titles = chapterTitles(
+                readingOrder = pub.readingOrder.map { it.hrefString() },
+                toc = pub.tableOfContents.flatten().map { it.hrefString() to it.title },
+            )
+            val start = at?.toLocator(pub) ?: firstContentLocator(pub)
+            Opened(pub, titles, start)
         } ?: return false
+        val pub = opened.publication
         return withContext(Dispatchers.Main.immediate) {
             if (closed) {
                 pub.close()
@@ -80,7 +88,8 @@ class ReadiumReaderEngine(
             }
             publication.value?.close()
             navigatorFactory = EpubNavigatorFactory(pub)
-            resumeLocator = at?.toLocator(pub)
+            titlesByHref = opened.chapterTitles
+            resumeLocator = opened.start
             publication.value = pub
             true
         }
@@ -116,7 +125,7 @@ class ReadiumReaderEngine(
         nav.lifecycleScope.launch {
             nav.currentLocator.collect {
                 resumeLocator = it
-                _location.value = it.toBookLocation()
+                _location.value = it.toBookLocation(titlesByHref)
             }
         }
         nav.lifecycle.addObserver(LifecycleEventObserver { _, event ->
@@ -125,6 +134,33 @@ class ReadiumReaderEngine(
         navigator = nav
         return nav
     }
+
+    private class Opened(val publication: Publication, val chapterTitles: Map<String, String>, val start: Locator?)
+
+    /** Null (Readium's own start) unless leading cover/blank pages need skipping. */
+    private suspend fun firstContentLocator(pub: Publication): Locator? {
+        val order = pub.readingOrder
+        val coverHref = pub.linkWithRel("cover")?.hrefString()
+        val index = firstContentIndex(order.size) { i ->
+            val link = order[i]
+            "cover" in link.rels || link.hrefString() == coverHref ||
+                readText(pub, link)?.let(::looksLikeCoverOrBlank) == true
+        }
+        return if (index == 0) null else pub.locatorFromLink(order[index])
+    }
+
+    private suspend fun readText(pub: Publication, link: Link): String? {
+        val resource = pub.get(link) ?: return null
+        return try {
+            resource.read().getOrNull()?.toString(Charsets.UTF_8)
+        } finally {
+            resource.close()
+        }
+    }
+
+    private fun Link.hrefString() = withoutFragment(href.resolve().toString())
+
+    private fun List<Link>.flatten(): List<Link> = flatMap { listOf(it) + it.children.flatten() }
 
     override fun goTo(location: BookLocation) {
         val locator = publication.value?.let { location.toLocator(it) } ?: return

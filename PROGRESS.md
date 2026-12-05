@@ -20,12 +20,21 @@ Phases from the spec. Each ends with something usable on the phone.
 - Fix from device test: newest snackbar replaces the current one (they used to queue behind a 10 s "Added")
 - Not yet seen on device: Continue Reading hero (needs a READING book → Phase 3), browser download "Open with" from Chrome
 
-## Phase 3 — Reader core  ⏭ next
-- [ ] `ReaderEngine` interface + Readium `EpubNavigatorFragment` in `AndroidFragment`
-- [ ] Tap zones (thirds) + swipe via input listener, immersive mode
-- [ ] Save `lastLocator` (debounced 500 ms + onPause), resume with `goTo`; status READING, lastOpenedAt
-- [ ] Footer: chapter progress, % of book; test: open at page 1, turn, kill app, reopen
-## Phase 4 — Kindle polish
+## Phase 3 — Reader core  ✅ verified on phone (2026-12-05)
+- `reader/ReaderEngine.kt` contract; Readium impl in `reader/readium/` (host fragment survives rotation/process death; WebViews painted page colour → no white flash)
+- Tap thirds → prev / overlay / next (instant, no slide); swipes are Readium's
+- Position: debounced 500 ms + flush on pause, written from the app scope; resume via `goTo` — verified: turn pages, force-kill, reopen → same page
+- New books skip a cover-only/blank first item (Frankenstein opens on its title text, not the cover image)
+- Chapter titles from the TOC when Readium's locator has none (Gutenberg uses #fragment hrefs)
+- Immersive reading, sepia page, footer "chapter · %", minimal overlay (back, title/author, chapter · %), reading sessions recorded (≥5 s and ≥1 page)
+- Launcher icon from the canvas logo (adaptive + monochrome)
+- Known: one TOC title per file (multi-chapter files show the first); font size 1.1× is a guess to check against the canvas
+
+## Phase 4 — Kindle polish  ⏭ next
+- [ ] Aa sheet with live prefs (font Literata/Source Serif/Atkinson bundled, size, line height, margins, justify, theme, brightness) persisted in DataStore
+- [ ] Full overlay: scrubber with chapter ticks, bookmark toggle, Contents / Aa / search buttons (canvas: ReaderOverlay)
+- [ ] Contents sheet: Chapters (current marked) · Bookmarks · Highlights tabs
+- [ ] "12 min left in chapter" from reading_sessions speed (Library hero + footer)
 ## Phase 5 — Reading tools
 ## Phase 6 — Optional (PDF, stats export)
 

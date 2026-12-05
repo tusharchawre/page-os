@@ -22,6 +22,9 @@ import app.pageos.reader.PageInfo
 import app.pageos.reader.PinchEvent
 import app.pageos.reader.ReaderEngine
 import app.pageos.reader.ReaderPrefs
+import app.pageos.reader.SelectionAction
+import app.pageos.reader.SelectionRequest
+import app.pageos.reader.TextAnchor
 import app.pageos.reader.TapZone
 import app.pageos.reader.TocItem
 import app.pageos.ui.ReaderRoute
@@ -48,7 +51,7 @@ import javax.inject.Inject
 enum class ReaderPhase { Loading, Ready, Failed }
 
 /** What sits over the page: nothing, the tap overlay, the Contents sheet or the Aa sheet. */
-enum class Panel { None, Overlay, Contents, Aa }
+enum class Panel { None, Overlay, Contents, Aa, Search }
 enum class ContentsTab { Chapters, Bookmarks, Highlights }
 
 data class ReaderUiState(
@@ -64,6 +67,10 @@ data class ReaderUiState(
     val minutesPerPage: Double = FALLBACK_MINUTES_PER_PAGE,
     /** "Text 120%" pill while pinching; null when hidden. */
     val pinchPercent: Int? = null,
+    /** Highlight whose sheet (colour, note, copy, delete) is open; it can sit over the page or Contents. */
+    val highlightSheet: Long? = null,
+    /** Word being looked up in the Define sheet. */
+    val define: String? = null,
 ) {
     val minutesLeftInChapter: Double? get() = page?.let { minutesLeftInChapter(it, minutesPerPage) }
 }
@@ -76,7 +83,7 @@ class ReaderViewModel @Inject constructor(
     private val books: BookRepository,
     private val sessions: ReadingSessionDao,
     private val bookmarkDao: BookmarkDao,
-    highlightDao: HighlightDao,
+    private val highlightDao: HighlightDao,
     private val prefsRepo: ReaderPrefsRepository,
     // Position, session and prefs writes run here so leaving the reader (or onCleared) can't cancel them.
     @ApplicationScope private val appScope: CoroutineScope,
@@ -90,7 +97,7 @@ class ReaderViewModel @Inject constructor(
     val bookmarks: StateFlow<List<BookmarkEntity>> =
         bookmarkDao.observeFor(bookId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val highlights: StateFlow<List<HighlightEntity>> =
-        highlightDao.observeFor(bookId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        highlightDao.observeFor(bookId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val tracker = ReadingSessionTracker(bookId)
     private var book: BookEntity? = null
@@ -136,6 +143,9 @@ class ReaderViewModel @Inject constructor(
         }
         viewModelScope.launch { engine.taps.collect(::onTap) }
         viewModelScope.launch { engine.pinch.collect(::onPinch) }
+        viewModelScope.launch { engine.selectionRequests.collect(::onSelection) }
+        viewModelScope.launch { engine.highlightTaps.collect { id -> _state.update { it.copy(highlightSheet = id) } } }
+        viewModelScope.launch { highlights.collect { engine.setHighlights(it.toMarks()) } }
         viewModelScope.launch { engine.page.collect { p -> _state.update { it.copy(page = p) } } }
         viewModelScope.launch { engine.tableOfContents.collect { t -> _state.update { it.copy(toc = t) } } }
         viewModelScope.launch {
@@ -172,6 +182,41 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    private fun onSelection(r: SelectionRequest) = when (r.action) {
+        SelectionAction.Highlight -> {
+            val a = r.anchor
+            appScope.launch {
+                highlightDao.insert(
+                    HighlightEntity(bookId = bookId, locator = a.toJson(), text = a.highlight, color = DefaultHighlightColor, createdAt = now()),
+                )
+            }
+            engine.clearSelection()
+        }
+        // The selection stays visible behind the Define sheet; cleared when it closes.
+        SelectionAction.Define -> _state.update { it.copy(define = r.anchor.highlight.trim()) }
+    }
+
+    fun closeDefine() {
+        _state.update { it.copy(define = null) }
+        engine.clearSelection()
+    }
+
+    fun openHighlight(id: Long) = _state.update { it.copy(highlightSheet = id) }
+    fun closeHighlight() = _state.update { it.copy(highlightSheet = null) }
+
+    fun setHighlightColor(h: HighlightEntity, color: Int) {
+        appScope.launch { highlightDao.update(h.copy(color = color)) }
+    }
+
+    fun setHighlightNote(h: HighlightEntity, note: String) {
+        appScope.launch { highlightDao.update(h.copy(note = note.trim().ifEmpty { null })) }
+    }
+
+    fun deleteHighlight(h: HighlightEntity) {
+        closeHighlight()
+        appScope.launch { highlightDao.delete(h) }
+    }
+
     fun showPanel(panel: Panel, tab: ContentsTab = ContentsTab.Chapters) =
         _state.update { it.copy(panel = panel, contentsTab = tab) }
     fun closePanel() = _state.update { it.copy(panel = Panel.None) }
@@ -179,6 +224,11 @@ class ReaderViewModel @Inject constructor(
 
     fun goTo(location: BookLocation) {
         engine.goTo(location)
+        closePanel()
+    }
+
+    fun goTo(anchor: TextAnchor) {
+        engine.goTo(anchor)
         closePanel()
     }
 

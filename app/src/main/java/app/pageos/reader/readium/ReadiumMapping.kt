@@ -6,6 +6,8 @@ import app.pageos.reader.PageMargins
 import app.pageos.reader.ReaderFont
 import app.pageos.reader.ReaderPrefs
 import app.pageos.reader.TapZone
+import app.pageos.reader.TextAnchor
+import app.pageos.reader.SearchHit
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
 import org.readium.r2.navigator.epub.css.FontStyle
@@ -207,3 +209,32 @@ internal inline fun firstContentIndex(count: Int, isCoverOrBlank: (Int) -> Boole
     while (i < minOf(MAX_LEADING_SKIPS, count - 1) && isCoverOrBlank(i)) i++
     return i
 }
+
+/** Null when there's no quoted text to anchor on. The quote and context are kept verbatim so Readium can re-find them. */
+internal fun anchorOf(location: BookLocation, highlight: String?, before: String?, after: String?): TextAnchor? =
+    highlight?.takeIf { it.isNotBlank() }?.let { TextAnchor(location, it, before, after) }
+
+internal fun Locator.toTextAnchor(chapterTitles: Map<String, String>): TextAnchor? =
+    anchorOf(toBookLocation(chapterTitles), text.highlight, text.before, text.after)
+
+/** A point inside a file, as a 0..1 position in the book, given the file's share of it. */
+internal fun totalWithin(span: ClosedFloatingPointRange<Double>, progression: Double): Double =
+    span.start + (span.endInclusive - span.start) * progression.coerceIn(0.0, 1.0)
+
+internal fun Locator.toSearchHit(
+    chapterTitles: Map<String, String>,
+    resourceSpans: Map<String, ClosedFloatingPointRange<Double>>,
+): SearchHit? {
+    val anchor = toTextAnchor(chapterTitles) ?: return null
+    val total = locations.totalProgression
+        ?: resourceSpans[withoutFragment(href.toString())]?.let { totalWithin(it, locations.progression ?: 0.0) }
+    return SearchHit(
+        anchor = anchor.copy(location = anchor.location.copy(totalProgression = total)),
+        chapterTitle = anchor.location.chapterTitle,
+        totalProgression = total,
+    )
+}
+
+/** Href + progression, plus the quoted text so Readium scrolls to (or decorates) that exact span. */
+internal fun TextAnchor.toLocator(publication: Publication): Locator? =
+    location.toLocator(publication)?.copy(text = Locator.Text(before = before, highlight = highlight, after = after))

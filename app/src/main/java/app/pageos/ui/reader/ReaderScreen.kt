@@ -1,6 +1,14 @@
 package app.pageos.ui.reader
 
 import android.view.WindowManager
+import android.content.ClipData
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import app.pageos.ui.reader.define.DefineSheet
+import app.pageos.ui.reader.search.SearchSheet
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -61,15 +69,16 @@ import app.pageos.ui.theme.PageTheme
 fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
+    val highlights by vm.highlights.collectAsStateWithLifecycle()
     val theme = state.prefs.theme
     val ready = state.phase == ReaderPhase.Ready
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onPause() }
-    // The Aa sheet handles Back itself.
-    BackHandler(enabled = state.panel == Panel.Overlay || state.panel == Panel.Contents) { vm.closePanel() }
+    // Bottom sheets (Aa, highlight, define) handle Back themselves.
+    val darkChromeOnTop = state.panel == Panel.Overlay || state.panel == Panel.Contents || state.panel == Panel.Search
+    BackHandler(enabled = darkChromeOnTop) { vm.closePanel() }
 
-    val darkChromeOnTop = state.panel == Panel.Overlay || state.panel == Panel.Contents
     SystemBars(
         visible = darkChromeOnTop || state.phase == ReaderPhase.Failed,
         darkIcons = !darkChromeOnTop && theme.bg.luminance() > 0.5f,
@@ -102,6 +111,7 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
                 onContents = { vm.showPanel(Panel.Contents) },
                 onAa = { vm.showPanel(Panel.Aa) },
                 onHighlights = { vm.showPanel(Panel.Contents, ContentsTab.Highlights) },
+                onSearch = { vm.showPanel(Panel.Search) },
             )
         }
 
@@ -110,7 +120,6 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
             enter = slideInVertically { it / 8 } + fadeIn(),
             exit = slideOutVertically { it / 8 } + fadeOut(),
         ) {
-            val highlights by vm.highlights.collectAsStateWithLifecycle()
             ContentsSheet(
                 state = state,
                 bookmarks = bookmarks,
@@ -119,7 +128,18 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
                 onTab = vm::selectTab,
                 onGoTo = vm::goTo,
                 onDeleteBookmark = vm::deleteBookmark,
+                onGoToAnchor = vm::goTo,
+                onOpenHighlight = vm::openHighlight,
             )
+        }
+
+        AnimatedVisibility(
+            state.panel == Panel.Search,
+            enter = slideInVertically { it / 8 } + fadeIn(),
+            exit = slideOutVertically { it / 8 } + fadeOut(),
+        ) {
+            val search = remember(vm) { vm.engine::search }
+            SearchSheet(search = search, onPick = { vm.goTo(it.anchor) }, onDismiss = vm::closePanel)
         }
 
         if (state.panel == Panel.Aa) {
@@ -137,7 +157,42 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
                 AaSheet(onDismiss = vm::closePanel)
             }
         }
+
+        state.highlightSheet?.let { id -> highlights.firstOrNull { it.id == id } }?.let { h ->
+            val clipboard = LocalClipboard.current
+            val scope = rememberCoroutineScope()
+            ChromeSheet(onDismiss = vm::closeHighlight) {
+                HighlightSheet(
+                    highlight = h,
+                    onColor = { vm.setHighlightColor(h, it) },
+                    onNote = { vm.setHighlightNote(h, it) },
+                    onCopy = {
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Highlight", h.text))) }
+                        vm.closeHighlight()
+                    },
+                    onDelete = { vm.deleteHighlight(h) },
+                )
+            }
+        }
+
+        state.define?.let { word ->
+            ChromeSheet(onDismiss = vm::closeDefine) { DefineSheet(word = word, onDismiss = vm::closeDefine) }
+        }
     }
+}
+
+/** Bottom sheet in reader chrome: #161616, 24dp top corners, content draws its own handle. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChromeSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = DarkChrome.surface,
+        dragHandle = null,
+        content = content,
+    )
 }
 
 /** Always-on line under the page: time left in the chapter on the left, % of book on the right. */

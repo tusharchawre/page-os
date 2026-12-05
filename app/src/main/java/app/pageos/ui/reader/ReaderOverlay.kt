@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pageos.data.timeLeftLabel
+import app.pageos.ui.icons.PageOsIcons
 import app.pageos.ui.theme.DarkChrome
 import app.pageos.ui.theme.Geist
 
@@ -62,6 +63,7 @@ fun ReaderOverlay(
     onContents: () -> Unit,
     onAa: () -> Unit,
     onHighlights: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     val c = DarkChrome
     // Bars swallow touches; the empty middle lets taps through to the page, so Centre closes the overlay.
@@ -131,7 +133,7 @@ fun ReaderOverlay(
                 ToolButton(onClick = onAa, label = "Text and display") {
                     Text("Aa", style = TextStyle(fontFamily = Geist, fontSize = 19.sp, fontWeight = FontWeight.Medium, color = c.fg))
                 }
-                // Search joins in Phase 5.
+                ToolButton(onClick = onSearch, label = "Search in book") { Icon(PageOsIcons.Search, null, tint = c.fg) }
                 ToolButton(onClick = onHighlights, label = "Highlights") { Icon(ReaderIcons.Pen, null, tint = c.fg) }
             }
         }

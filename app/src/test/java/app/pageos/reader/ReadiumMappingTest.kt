@@ -1,6 +1,10 @@
 package app.pageos.reader
 
+import app.pageos.reader.readium.anchorOf
 import app.pageos.reader.readium.bookLocationOf
+import app.pageos.reader.readium.highlightCss
+import app.pageos.reader.readium.isDark
+import app.pageos.reader.readium.totalWithin
 import app.pageos.reader.readium.chapterTitles
 import app.pageos.reader.readium.firstContentIndex
 import app.pageos.reader.readium.looksLikeCoverOrBlank
@@ -129,5 +133,31 @@ class ReadiumMappingTest {
         assertEquals(3, positionIndexFor(totals, 0.89))
         assertEquals(4, positionIndexFor(totals, 1.0))
         assertEquals(0, positionIndexFor(listOf(0.2, 0.4), 0.1))
+    }
+
+    @Test fun anchorKeepsQuoteVerbatimAndNeedsText() {
+        val loc = BookLocation("ch1.xhtml", 0.4)
+        val a = anchorOf(loc, " the  monster ", "saw ", ", and")!!
+        assertEquals(" the  monster ", a.highlight)
+        assertEquals("saw ", a.before)
+        assertEquals(", and", a.after)
+        assertNull(anchorOf(loc, "  ", "x", "y"))
+        assertNull(anchorOf(loc, null, "x", "y"))
+        assertEquals(a, TextAnchor.fromJson(a.toJson()))
+    }
+
+    @Test fun hitProgressionInterpolatesWithinFile() {
+        assertEquals(0.2, totalWithin(0.2..0.4, 0.0), 1e-9)
+        assertEquals(0.3, totalWithin(0.2..0.4, 0.5), 1e-9)
+        assertEquals(0.4, totalWithin(0.2..0.4, 1.5), 1e-9)
+    }
+
+    @Test fun highlightStylePerPageTheme() {
+        val yellow = 0xFFF2C94C.toInt()
+        assertEquals("background-color: rgba(242, 201, 76, 0.38) !important; mix-blend-mode: multiply;", highlightCss(yellow, dark = false))
+        // Lifted 20% toward white, lower alpha, no multiply.
+        assertEquals("background-color: rgba(244, 211, 111, 0.30) !important; mix-blend-mode: normal;", highlightCss(yellow, dark = true))
+        assertTrue(PageTheme.Dark.isDark && PageTheme.Black.isDark)
+        assertFalse(PageTheme.White.isDark || PageTheme.Sepia.isDark)
     }
 }

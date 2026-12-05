@@ -42,6 +42,14 @@ Phases from the spec. Each ends with something usable on the phone.
 ## Phase 5 — Reading tools  ⏭ in progress
 ## Phase 6 — Optional (PDF, stats export)
 
+## Later — universal reader (requested 2026-12-06, after v1)
+Goal: one app for any ebook format, not just EPUB.
+- PDF: Readium's PDF navigator (`readium-adapter-pdfium` or the Android PdfRenderer adapter) behind the same `ReaderEngine` interface; fixed layout, so pinch zooms the page instead of the text
+- CBZ/CBR comics: Readium image navigator (CBZ built in; CBR needs an unrar step)
+- MOBI/AZW3 (DRM-free): Readium can't open them → convert to EPUB on import **inside the app** (e.g. libmobi via JNI). Decision 2026-12-06: everything happens in the app, no Mac/Calibre step.
+- FB2, TXT, DOCX: convert to EPUB on import
+- Import, shelf, DB and the importer's `ImportResult` already go through one place (`BookImporter`). Each format plugs in there, plus a format column in `books` (schema v2 migration)
+
 ## Open questions (from spec)
 - Name: keep PageOS?
 - Page turn: instant tap + slide on swipe, or curl?
@@ -49,5 +57,6 @@ Phases from the spec. Each ends with something usable on the phone.
 - Auto-import from Downloads, or manual only?
 
 ## Notes
+- Decision (2026-12-06): the long-press dictionary may use the internet (dictionaryapi.dev) with an "other app" fallback; everything else stays offline.
 - Page theme hexes: canvas values used (sepia ink `#3B2E22`, dark `#0A0A0A`/`#D9D6CF`, black ink `#B8B8B8`); spec checklist lists slightly different ones.
 - Geist font (`res/font/geist.ttf`) is SIL OFL 1.1.

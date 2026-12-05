@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import app.pageos.data.db.BookmarkEntity
 import app.pageos.data.db.HighlightEntity
 import app.pageos.reader.BookLocation
+import app.pageos.reader.TextAnchor
 import app.pageos.ui.theme.DarkChrome
 import app.pageos.ui.theme.Geist
 import java.time.Instant
@@ -64,6 +67,8 @@ fun ContentsSheet(
     onTab: (ContentsTab) -> Unit,
     onGoTo: (BookLocation) -> Unit,
     onDeleteBookmark: (BookmarkEntity) -> Unit,
+    onGoToAnchor: (TextAnchor) -> Unit,
+    onOpenHighlight: (Long) -> Unit,
 ) {
     Column(
         Modifier.fillMaxSize().background(c.bg).pointerInput(Unit) {}
@@ -80,7 +85,7 @@ fun ContentsSheet(
         when (state.contentsTab) {
             ContentsTab.Chapters -> Chapters(state, onGoTo)
             ContentsTab.Bookmarks -> Bookmarks(bookmarks, onGoTo, onDeleteBookmark)
-            ContentsTab.Highlights -> Highlights(highlights, onGoTo)
+            ContentsTab.Highlights -> Highlights(highlights, onGoToAnchor, onOpenHighlight)
         }
     }
 }
@@ -166,18 +171,35 @@ private fun Bookmarks(marks: List<BookmarkEntity>, onGoTo: (BookLocation) -> Uni
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Highlights(highlights: List<HighlightEntity>, onGoTo: (BookLocation) -> Unit) {
+private fun Highlights(highlights: List<HighlightEntity>, onGoTo: (TextAnchor) -> Unit, onOpen: (Long) -> Unit) {
     if (highlights.isEmpty()) return Empty("No highlights yet")
     LazyColumn(Modifier.fillMaxSize()) {
         items(highlights, key = { it.id }) { h ->
-            val loc = remember(h.locator) { BookLocation.fromJson(h.locator) }
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(enabled = loc != null) { loc?.let(onGoTo) }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            val anchor = remember(h.locator) { TextAnchor.fromJson(h.locator) }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                    .combinedClickable(
+                        onClickLabel = "Go to highlight",
+                        onLongClickLabel = "Highlight options",
+                        onLongClick = { onOpen(h.id) },
+                        onClick = { anchor?.let(onGoTo) ?: onOpen(h.id) },
+                    )
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .height(IntrinsicSize.Min),
             ) {
-                Text(h.text, style = rowTitle, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(joinDot(loc?.chapterTitle, percentLabel(loc?.totalProgression)), style = rowMeta)
+                Box(Modifier.width(3.dp).fillMaxHeight().background(highlightSwatch(h.color), RoundedCornerShape(2.dp)))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(h.text, style = rowTitle.copy(lineHeight = 21.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    h.note?.let {
+                        Spacer(Modifier.height(4.dp))
+                        Text(it, style = rowTitle.copy(fontSize = 14.sp, color = c.fg.copy(alpha = 0.8f)), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(joinDot(anchor?.location?.chapterTitle, percentLabel(anchor?.location?.totalProgression)), style = rowMeta)
+                }
             }
         }
         item { BottomInset() }

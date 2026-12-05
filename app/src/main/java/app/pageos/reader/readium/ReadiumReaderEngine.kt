@@ -13,9 +13,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import app.pageos.reader.BookLocation
+import app.pageos.reader.PageInfo
+import app.pageos.reader.PinchEvent
 import app.pageos.reader.ReaderEngine
 import app.pageos.reader.ReaderPrefs
 import app.pageos.reader.TapZone
+import app.pageos.reader.TocItem
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -56,6 +60,19 @@ class ReadiumReaderEngine(
     private val prefs = MutableStateFlow(ReaderPrefs())
     private var closed = false
     private var titlesByHref: Map<String, String> = emptyMap()
+    /** Every position in the book, in order, with its start as a 0..1 total progression. */
+    private var positions: List<Locator> = emptyList()
+    private var positionTotals: List<Double> = emptyList()
+
+    private val _toc = MutableStateFlow<List<TocItem>>(emptyList())
+    override val tableOfContents: StateFlow<List<TocItem>> = _toc.asStateFlow()
+
+    private val _page = MutableStateFlow<PageInfo?>(null)
+    override val page: StateFlow<PageInfo?> = _page.asStateFlow()
+
+    // Dropping old in-progress scales is fine; the newest (and the final ended=true) always gets through.
+    private val _pinch = MutableSharedFlow<PinchEvent>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val pinch: Flow<PinchEvent> = _pinch.asSharedFlow()
 
     /** Where the next navigator starts: the open/goTo target, then the last page shown. */
     private var resumeLocator: Locator? = null
@@ -72,13 +89,13 @@ class ReadiumReaderEngine(
             val pub = publicationOpener.open(asset, allowUserInteraction = false).getOrNull()
                 ?: run { asset.close(); return@withContext null }
             // Computed once and cached; the navigator reads it when it's created on the main thread.
-            pub.positionsByReadingOrder()
+            val byResource = pub.positionsByReadingOrder()
             val titles = chapterTitles(
                 readingOrder = pub.readingOrder.map { it.hrefString() },
                 toc = pub.tableOfContents.flatten().map { it.hrefString() to it.title },
             )
             val start = at?.toLocator(pub) ?: firstContentLocator(pub)
-            Opened(pub, titles, start)
+            Opened(pub, titles, start, byResource.flatten(), tocItems(pub, byResource))
         } ?: return false
         val pub = opened.publication
         return withContext(Dispatchers.Main.immediate) {
@@ -89,6 +106,9 @@ class ReadiumReaderEngine(
             publication.value?.close()
             navigatorFactory = EpubNavigatorFactory(pub)
             titlesByHref = opened.chapterTitles
+            positions = opened.positions
+            positionTotals = opened.positions.map { it.locations.totalProgression ?: 0.0 }
+            _toc.value = opened.toc
             resumeLocator = opened.start
             publication.value = pub
             true
@@ -112,7 +132,12 @@ class ReadiumReaderEngine(
         val nav = factory.createFragmentFactory(
             initialLocator = resumeLocator,
             initialPreferences = prefs.value.toEpubPreferences(),
-            configuration = EpubNavigatorFragment.Configuration(),
+            paginationListener = object : EpubNavigatorFragment.PaginationListener {
+                override fun onPageChanged(pageIndex: Int, totalPages: Int, locator: Locator) {
+                    _page.value = PageInfo(pageIndex, totalPages)
+                }
+            },
+            configuration = readerFontsConfiguration(),
         ).instantiate(EpubNavigatorFragment::class.java.classLoader!!, EpubNavigatorFragment::class.java.name)
             as EpubNavigatorFragment
         nav.addInputListener(object : InputListener {
@@ -135,7 +160,38 @@ class ReadiumReaderEngine(
         return nav
     }
 
-    private class Opened(val publication: Publication, val chapterTitles: Map<String, String>, val start: Locator?)
+    internal fun onPinch(event: PinchEvent) {
+        _pinch.tryEmit(event)
+    }
+
+    private class Opened(
+        val publication: Publication,
+        val chapterTitles: Map<String, String>,
+        val start: Locator?,
+        val positions: List<Locator>,
+        val toc: List<TocItem>,
+    )
+
+    /** Flattened TOC; each entry's progression is where its file starts (fragments can't be placed without layout). */
+    private fun tocItems(pub: Publication, positionsByResource: List<List<Locator>>): List<TocItem> {
+        val startByHref = pub.readingOrder.mapIndexed { i, link ->
+            link.hrefString() to positionsByResource.getOrNull(i)?.firstOrNull()?.locations?.totalProgression
+        }.toMap()
+        val items = mutableListOf<TocItem>()
+        fun walk(links: List<Link>, depth: Int) {
+            for (link in links) {
+                val title = link.title?.trim()?.takeIf { it.isNotEmpty() }
+                if (title != null) {
+                    val total = startByHref[link.hrefString()]
+                    val href = link.href.resolve().toString()
+                    items += TocItem(title, BookLocation(href, 0.0, total, title), depth, total)
+                }
+                walk(link.children, if (title != null) depth + 1 else depth)
+            }
+        }
+        walk(pub.tableOfContents, 0)
+        return items
+    }
 
     /** Null (Readium's own start) unless leading cover/blank pages need skipping. */
     private suspend fun firstContentLocator(pub: Publication): Locator? {
@@ -164,6 +220,13 @@ class ReadiumReaderEngine(
 
     override fun goTo(location: BookLocation) {
         val locator = publication.value?.let { location.toLocator(it) } ?: return
+        val nav = navigator
+        if (nav != null) nav.go(locator, animated = false) else resumeLocator = locator
+    }
+
+    override fun goToProgression(totalProgression: Double) {
+        val i = positionIndexFor(positionTotals, totalProgression.coerceIn(0.0, 1.0))
+        val locator = positions.getOrNull(i) ?: return
         val nav = navigator
         if (nav != null) nav.go(locator, animated = false) else resumeLocator = locator
     }

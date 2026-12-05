@@ -2,11 +2,17 @@ package app.pageos.reader.readium
 
 import androidx.compose.ui.graphics.toArgb
 import app.pageos.reader.BookLocation
+import app.pageos.reader.PageMargins
+import app.pageos.reader.ReaderFont
 import app.pageos.reader.ReaderPrefs
 import app.pageos.reader.TapZone
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.epub.css.FontStyle
+import org.readium.r2.navigator.epub.css.FontWeight
 import org.readium.r2.navigator.preferences.Color
 import org.readium.r2.navigator.preferences.ColumnCount
+import org.readium.r2.navigator.preferences.FontFamily
 import org.readium.r2.navigator.preferences.Spread
 import org.readium.r2.navigator.preferences.TextAlign
 import org.readium.r2.shared.publication.Locator
@@ -67,15 +73,74 @@ internal fun Locator.toBookLocation(chapterTitles: Map<String, String> = emptyMa
 
 /**
  * Href + progression only: Readium would search for a text snippet and could land on an earlier
- * occurrence of the same words.
+ * occurrence of the same words. An href with a `#fragment` (TOC entries) goes to that element.
  */
 internal fun BookLocation.toLocator(publication: Publication): Locator? {
-    val url = Url(href) ?: return null
+    val url = Url(withoutFragment(href)) ?: return null
     val link = publication.linkWithHref(url) ?: return null
-    return publication.locatorFromLink(link)?.copyWithLocations(
-        progression = progression.coerceIn(0.0, 1.0),
-        totalProgression = totalProgression,
-    )
+    val base = publication.locatorFromLink(link) ?: return null
+    val fragment = href.substringAfter('#', "").takeIf { it.isNotEmpty() }
+    return if (fragment != null) {
+        base.copyWithLocations(fragments = listOf(fragment), progression = null, totalProgression = totalProgression)
+    } else {
+        base.copyWithLocations(progression = progression.coerceIn(0.0, 1.0), totalProgression = totalProgression)
+    }
+}
+
+/** Multiplier on ReadiumCSS's 20px phone gutter: Normal ≈ 30dp ≈ 8% of a ~390dp-wide phone. */
+internal fun PageMargins.readiumFactor(): Double = when (this) {
+    PageMargins.Narrow -> 0.75
+    PageMargins.Normal -> 1.5
+    PageMargins.Wide -> 2.5
+}
+
+/** CSS family name the font is declared under (see [readerFontsConfiguration]). */
+internal val ReaderFont.cssFamily: String
+    get() = when (this) {
+        ReaderFont.Literata -> "Literata"
+        ReaderFont.SourceSerif -> "Source Serif 4"
+        ReaderFont.Atkinson -> "Atkinson Hyperlegible"
+    }
+
+/** Bundled fonts served from `assets/fonts/` and declared to ReadiumCSS. */
+internal fun readerFontsConfiguration() = EpubNavigatorFragment.Configuration().apply {
+    servedAssets = servedAssets + "fonts/.*"
+    // Variable fonts: one file covers every weight.
+    for ((font, regular, italic) in listOf(
+        Triple(ReaderFont.Literata, "fonts/literata.ttf", "fonts/literata-italic.ttf"),
+        Triple(ReaderFont.SourceSerif, "fonts/source-serif-4.ttf", "fonts/source-serif-4-italic.ttf"),
+    )) {
+        addFontFamilyDeclaration(FontFamily(font.cssFamily)) {
+            addFontFace { addSource(regular); setFontStyle(FontStyle.NORMAL); setFontWeight(200..900) }
+            addFontFace { addSource(italic); setFontStyle(FontStyle.ITALIC); setFontWeight(200..900) }
+        }
+    }
+    addFontFamilyDeclaration(FontFamily(ReaderFont.Atkinson.cssFamily)) {
+        for ((file, style, weight) in listOf(
+            Triple("regular", FontStyle.NORMAL, FontWeight.NORMAL),
+            Triple("bold", FontStyle.NORMAL, FontWeight.BOLD),
+            Triple("italic", FontStyle.ITALIC, FontWeight.NORMAL),
+            Triple("bolditalic", FontStyle.ITALIC, FontWeight.BOLD),
+        )) {
+            addFontFace {
+                addSource("fonts/atkinson-hyperlegible-$file.ttf")
+                setFontStyle(style)
+                setFontWeight(weight)
+            }
+        }
+    }
+}
+
+/** Index of the last position starting at or before [progression] (0..1 in the whole book). */
+internal fun positionIndexFor(totals: List<Double>, progression: Double): Int {
+    if (totals.isEmpty()) return -1
+    var lo = 0
+    var hi = totals.lastIndex
+    while (lo < hi) {
+        val mid = (lo + hi + 1) / 2
+        if (totals[mid] <= progression) lo = mid else hi = mid - 1
+    }
+    return lo
 }
 
 /**
@@ -86,10 +151,12 @@ internal fun ReaderPrefs.toEpubPreferences() = EpubPreferences(
     backgroundColor = Color(theme.bg.toArgb()),
     textColor = Color(theme.fg.toArgb()),
     publisherStyles = false,
-    fontSize = 1.1,
-    lineHeight = 1.5,
-    textAlign = TextAlign.JUSTIFY,
-    hyphens = true,
+    fontFamily = FontFamily(font.cssFamily),
+    fontSize = ReaderPrefs.clampScale(fontScale),
+    lineHeight = lineSpacing.value,
+    pageMargins = margins.readiumFactor(),
+    textAlign = if (justify) TextAlign.JUSTIFY else TextAlign.START,
+    hyphens = justify,
     scroll = false,
     columnCount = ColumnCount.ONE,
     spread = Spread.NEVER,

@@ -4,6 +4,9 @@ import app.pageos.reader.readium.bookLocationOf
 import app.pageos.reader.readium.chapterTitles
 import app.pageos.reader.readium.firstContentIndex
 import app.pageos.reader.readium.looksLikeCoverOrBlank
+import app.pageos.reader.readium.positionIndexFor
+import app.pageos.reader.readium.readiumFactor
+import app.pageos.reader.readium.cssFamily
 import app.pageos.reader.readium.classifyTap
 import app.pageos.reader.readium.snippetOf
 import app.pageos.reader.readium.toEpubPreferences
@@ -98,5 +101,33 @@ class ReadiumMappingTest {
         assertEquals("Book One", titles["ch1.xhtml"])
         assertEquals("Book One", titles["ch1b.xhtml"])
         assertEquals("Book Two", titles["ch2.xhtml"])
+    }
+
+    @Test fun marginsAreOrderedAndNormalIsAboutEightPercent() {
+        val (n, m, w) = PageMargins.entries.map { it.readiumFactor() }
+        assertTrue(n < m && m < w)
+        // 20px ReadiumCSS gutter on a ~390dp phone
+        assertEquals(0.08, 20 * m / 390, 0.01)
+    }
+
+    @Test fun prefsMapping() {
+        val p = ReaderPrefs(font = ReaderFont.Atkinson, fontScale = 9.0, lineSpacing = LineSpacing.Loose, justify = false)
+            .toEpubPreferences()
+        assertEquals(ReaderFont.Atkinson.cssFamily, p.fontFamily?.name)
+        assertEquals(ReaderPrefs.MAX_FONT_SCALE, p.fontSize!!, 0.0)
+        assertEquals(1.8, p.lineHeight!!, 0.0)
+        assertEquals(TextAlign.START, p.textAlign)
+        assertEquals(false, p.hyphens)
+    }
+
+    @Test fun progressionLookup() {
+        val totals = listOf(0.0, 0.1, 0.25, 0.5, 0.9)
+        assertEquals(-1, positionIndexFor(emptyList(), 0.3))
+        assertEquals(0, positionIndexFor(totals, 0.0))
+        assertEquals(0, positionIndexFor(totals, 0.05))
+        assertEquals(2, positionIndexFor(totals, 0.25))
+        assertEquals(3, positionIndexFor(totals, 0.89))
+        assertEquals(4, positionIndexFor(totals, 1.0))
+        assertEquals(0, positionIndexFor(listOf(0.2, 0.4), 0.1))
     }
 }

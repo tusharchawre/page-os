@@ -1,16 +1,18 @@
 package app.pageos.ui.reader
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,15 +20,15 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,98 +50,122 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.pageos.reader.BookLocation
+import app.pageos.data.timeLeftLabel
+import app.pageos.ui.reader.aa.AaSheet
 import app.pageos.ui.theme.DarkChrome
 import app.pageos.ui.theme.Geist
 import app.pageos.ui.theme.PageTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val bookmarks by vm.bookmarks.collectAsStateWithLifecycle()
     val theme = state.prefs.theme
+    val ready = state.phase == ReaderPhase.Ready
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.onResume() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.onPause() }
-    BackHandler(enabled = state.overlay) { vm.hideOverlay() }
+    // The Aa sheet handles Back itself.
+    BackHandler(enabled = state.panel == Panel.Overlay || state.panel == Panel.Contents) { vm.closePanel() }
 
-    val barsVisible = state.overlay || state.phase == ReaderPhase.Failed
-    SystemBars(visible = barsVisible, darkIcons = !state.overlay && theme.bg.luminance() > 0.5f)
+    val darkChromeOnTop = state.panel == Panel.Overlay || state.panel == Panel.Contents
+    SystemBars(
+        visible = darkChromeOnTop || state.phase == ReaderPhase.Failed,
+        darkIcons = !darkChromeOnTop && theme.bg.luminance() > 0.5f,
+    )
+    WindowBrightness(if (ready) state.prefs.brightness else null)
 
-    // Background equals the page colour so nothing flashes while the engine lays out.
-    Box(Modifier.fillMaxSize().background(theme.bg)) {
+    // Until prefs are loaded (Loading) draw nothing, so the old theme never flashes; then the page colour.
+    Box(Modifier.fillMaxSize().then(if (state.phase == ReaderPhase.Loading) Modifier else Modifier.background(theme.bg))) {
         when (state.phase) {
             ReaderPhase.Loading -> Unit
             ReaderPhase.Failed -> OpenFailed(theme, onBack)
             ReaderPhase.Ready -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
                 vm.engine.View(Modifier.weight(1f).fillMaxWidth())
-                Footer(state.location, theme)
+                Footer(state, theme)
             }
         }
-        AnimatedVisibility(state.overlay, enter = fadeIn(), exit = fadeOut()) {
-            Overlay(state, onBack)
+
+        state.pinchPercent?.let { PinchPill(it, Modifier.align(Alignment.Center)) }
+
+        AnimatedVisibility(state.panel == Panel.Overlay, enter = fadeIn(), exit = fadeOut()) {
+            val marked = remember(bookmarks, state.location, state.page) {
+                bookmarksOnPage(bookmarks, state.location, state.page).isNotEmpty()
+            }
+            ReaderOverlay(
+                state = state,
+                bookmarked = marked,
+                onBack = onBack,
+                onToggleBookmark = vm::toggleBookmark,
+                onScrub = vm::scrubTo,
+                onContents = { vm.showPanel(Panel.Contents) },
+                onAa = { vm.showPanel(Panel.Aa) },
+                onHighlights = { vm.showPanel(Panel.Contents, ContentsTab.Highlights) },
+            )
+        }
+
+        AnimatedVisibility(
+            state.panel == Panel.Contents,
+            enter = slideInVertically { it / 8 } + fadeIn(),
+            exit = slideOutVertically { it / 8 } + fadeOut(),
+        ) {
+            val highlights by vm.highlights.collectAsStateWithLifecycle()
+            ContentsSheet(
+                state = state,
+                bookmarks = bookmarks,
+                highlights = highlights,
+                onClose = vm::closePanel,
+                onTab = vm::selectTab,
+                onGoTo = vm::goTo,
+                onDeleteBookmark = vm::deleteBookmark,
+            )
+        }
+
+        if (state.panel == Panel.Aa) {
+            // No scrim: the live page above the sheet shows each change as it's made.
+            ModalBottomSheet(
+                onDismissRequest = vm::closePanel,
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                containerColor = DarkChrome.surface,
+                scrimColor = Color.Transparent,
+                dragHandle = null,
+                // AaSheet pads for the navigation bar itself.
+                contentWindowInsets = { WindowInsets(0) },
+            ) {
+                AaSheet(onDismiss = vm::closePanel)
+            }
         }
     }
 }
 
-/** Always-on line under the page: chapter on the left, % of book on the right. */
+/** Always-on line under the page: time left in the chapter on the left, % of book on the right. */
 @Composable
-private fun Footer(location: BookLocation?, theme: PageTheme) {
+private fun Footer(state: ReaderUiState, theme: PageTheme) {
     val style = TextStyle(fontFamily = Geist, fontSize = 11.sp, color = theme.fg.copy(alpha = 0.45f))
+    val left = state.minutesLeftInChapter?.let { timeLeftLabel(it, " in chapter") } ?: state.location?.chapterTitle
     Row(
         Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(location?.chapterTitle.orEmpty(), Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        percentLabel(location?.totalProgression)?.let {
+        Text(left.orEmpty(), Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        percentLabel(state.location?.totalProgression)?.let {
             Spacer(Modifier.width(12.dp))
             Text(it, style = style)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Overlay(state: ReaderUiState, onBack: () -> Unit) {
-    val c = DarkChrome
-    // Bars swallow touches; the empty middle lets taps through to the page, so Centre closes the overlay.
-    val bar = Modifier.fillMaxWidth().background(c.bg).pointerInput(Unit) {}
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            bar.windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).height(56.dp).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(44.dp).clickable(onClickLabel = "Back to library", onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(BackChevron, contentDescription = "Back", tint = c.fg)
-            }
-            Spacer(Modifier.width(6.dp))
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    state.title,
-                    style = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.fg),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                state.author?.let {
-                    Text(it, style = TextStyle(fontFamily = Geist, fontSize = 12.sp, color = c.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Box(
-            bar.windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).height(48.dp).padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                overlayFooterLabel(state.location?.chapterTitle, state.location?.totalProgression),
-                style = TextStyle(fontFamily = Geist, fontSize = 13.sp, color = c.muted),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+private fun PinchPill(percent: Int, modifier: Modifier) {
+    Text(
+        "Text $percent%",
+        modifier
+            .background(DarkChrome.surface, RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        style = TextStyle(fontFamily = Geist, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = DarkChrome.fg),
+    )
 }
 
 @Composable
@@ -157,7 +183,7 @@ private fun OpenFailed(theme: PageTheme, onBack: () -> Unit) {
     }
 }
 
-/** Immersive while reading; bars come back with the overlay. Restores the window when the reader leaves. */
+/** Immersive while reading; bars come back with dark chrome. Restores the window when the reader leaves. */
 @Composable
 private fun SystemBars(visible: Boolean, darkIcons: Boolean) {
     val window = LocalActivity.current?.window ?: return
@@ -180,4 +206,13 @@ private fun SystemBars(visible: Boolean, darkIcons: Boolean) {
         controller.isAppearanceLightStatusBars = darkIcons
         controller.isAppearanceLightNavigationBars = darkIcons
     }
+}
+
+/** Reader brightness from prefs (null = follow the system); always handed back to the system on leave. */
+@Composable
+private fun WindowBrightness(value: Float?) {
+    val window = LocalActivity.current?.window ?: return
+    fun set(v: Float) { window.attributes = window.attributes.apply { screenBrightness = v } }
+    DisposableEffect(window) { onDispose { set(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) } }
+    LaunchedEffect(window, value) { set(value ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
 }

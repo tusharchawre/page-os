@@ -67,4 +67,7 @@ interface ReadingSessionDao {
 
     @Query("SELECT * FROM reading_sessions WHERE bookId = :bookId ORDER BY startedAt DESC LIMIT :limit")
     suspend fun recentFor(bookId: String, limit: Int = 20): List<ReadingSessionEntity>
+
+    @Query("SELECT * FROM reading_sessions ORDER BY startedAt DESC LIMIT :limit")
+    suspend fun recent(limit: Int = 20): List<ReadingSessionEntity>
 }

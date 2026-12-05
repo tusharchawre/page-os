@@ -37,7 +37,9 @@ class ReadiumHostFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        FragmentContainerView(inflater.context).apply { id = CONTAINER_ID }
+        PinchFrameLayout(inflater.context) { engine?.onPinch(it) }.apply {
+            addView(FragmentContainerView(context).apply { id = CONTAINER_ID })
+        }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         view.viewTreeObserver.addOnGlobalLayoutListener(tintWebViews)

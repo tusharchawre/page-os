@@ -3,6 +3,7 @@ package app.pageos.reader
 import app.pageos.reader.readium.anchorOf
 import app.pageos.reader.readium.bookLocationOf
 import app.pageos.reader.readium.highlightCss
+import app.pageos.reader.readium.selectionCss
 import app.pageos.reader.readium.isDark
 import app.pageos.reader.readium.totalWithin
 import app.pageos.reader.readium.chapterTitles
@@ -159,5 +160,14 @@ class ReadiumMappingTest {
         assertEquals("background-color: rgba(244, 211, 111, 0.30) !important; mix-blend-mode: normal;", highlightCss(yellow, dark = true))
         assertTrue(PageTheme.Dark.isDark && PageTheme.Black.isDark)
         assertFalse(PageTheme.White.isDark || PageTheme.Sepia.isDark)
+    }
+
+    @Test fun selectionColoursAreOpaqueHexPerTheme() {
+        for (t in PageTheme.entries) {
+            val (bg, text) = selectionCss(t)
+            assertTrue("$t bg $bg", Regex("^#[0-9A-F]{6}$").matches(bg))
+            assertTrue("$t text $text", Regex("^#[0-9A-F]{6}$").matches(text))
+        }
+        assertEquals("#CFC6B4" to "#3B2E22", selectionCss(PageTheme.Sepia))
     }
 }

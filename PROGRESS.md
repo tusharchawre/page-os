@@ -39,7 +39,14 @@ Phases from the spec. Each ends with something usable on the phone.
 - Verified: Aa theme/size live with position kept across re-flow, Contents jump, bookmark add + list
 - Fixed on device: overlay tool buttons had no accessibility labels
 
-## Phase 5 — Reading tools  ⏭ in progress
+## Phase 5 — Reading tools  ✅ verified on phone (2026-12-06)
+- Long-press → our selection menu: Highlight · Define · Copy (engine `SelectionMenu`); Back clears a selection instead of leaving the book
+- Highlights: 4 colours (stored opaque, engine owns alpha), drawn behind the text (multiply on light pages, lifted tint on dark); tap → sheet (colour, note, copy, delete); Contents → Highlights tab (tap jumps, long-press edits)
+- Selection colours per theme (opaque pre-mixed hex — Readium's css.Color only takes #RRGGBB); handles neutral #8A8A8A; theme change rebuilds the navigator at the same spot
+- Define: dictionaryapi.dev sheet (phonetic, meanings, examples), offline/not-found states, "Look up in another app"
+- Search: full-screen, results grouped by chapter with bolded match, tap jumps to the page
+- Known: no temporary mark on the search hit after jumping; pinch still only hand-tested
+
 ## Phase 6 — Optional (PDF, stats export)
 
 ## Later — universal reader (requested 2026-12-06, after v1)

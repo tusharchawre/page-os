@@ -53,6 +53,7 @@ import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.streamer.PublicationOpener
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * [ReaderEngine] on Readium's [EpubNavigatorFragment]. Must be used from the main thread
@@ -96,12 +97,17 @@ class ReadiumReaderEngine(
 
     private var highlights: List<HighlightMark> = emptyList()
 
+    private val _hasSelection = MutableStateFlow(false)
+    override val hasSelection: StateFlow<Boolean> = _hasSelection.asStateFlow()
+
     /** Where the next navigator starts: the open/goTo target, then the last page shown. */
     private var resumeLocator: Locator? = null
 
     /** The live navigator, if one is on screen. */
     internal var navigator: EpubNavigatorFragment? = null
         private set
+
+    internal var host: WeakReference<ReadiumHostFragment>? = null
 
     internal val pageArgb: Int get() = prefs.value.theme.bg.toArgb()
 
@@ -165,9 +171,14 @@ class ReadiumReaderEngine(
             },
             configuration = readerFontsConfiguration().apply {
                 decorationTemplates = pageOsDecorationTemplates()
-                selectionActionModeCallback = SelectionMenu({ navigator }) { action, locator ->
-                    locator.toTextAnchor(titlesByHref)?.let { _selectionRequests.tryEmit(SelectionRequest(action, it)) }
-                }
+                readiumCssRsProperties = readiumCssRsProperties.withSelectionColours(prefs.value.theme)
+                selectionActionModeCallback = SelectionMenu(
+                    navigator = { navigator },
+                    onAction = { action, locator ->
+                        locator.toTextAnchor(titlesByHref)?.let { _selectionRequests.tryEmit(SelectionRequest(action, it)) }
+                    },
+                    onSelectionChanged = { _hasSelection.value = it },
+                )
             },
         ).instantiate(EpubNavigatorFragment::class.java.classLoader!!, EpubNavigatorFragment::class.java.name)
             as EpubNavigatorFragment
@@ -199,6 +210,7 @@ class ReadiumReaderEngine(
             if (event == Lifecycle.Event.ON_DESTROY && navigator === nav) navigator = null
         })
         navigator = nav
+        _hasSelection.value = false // a fresh page has nothing selected
         return nav
     }
 
@@ -294,6 +306,7 @@ class ReadiumReaderEngine(
     }
 
     override fun clearSelection() {
+        _hasSelection.value = false
         navigator?.clearSelection()
     }
 
@@ -348,13 +361,14 @@ class ReadiumReaderEngine(
     }
 
     override fun applyPrefs(prefs: ReaderPrefs) {
-        val themeFlipped = prefs.theme.isDark != this.prefs.value.theme.isDark
+        val themeChanged = prefs.theme != this.prefs.value.theme
         this.prefs.value = prefs
         navigator?.let { nav ->
             nav.submitPreferences(prefs.toEpubPreferences())
             nav.view?.let { tintWebViews(it, pageArgb) }
-            // Highlights are styled per light/dark page; redraw them in the new style.
-            if (themeFlipped && highlights.isNotEmpty()) setHighlights(highlights)
+            // Selection colours are fixed when a navigator is created and differ per theme:
+            // rebuild it (reopens at the last location, highlights included).
+            if (themeChanged) host?.get()?.rebuildNavigator()
         }
     }
 

@@ -4,6 +4,8 @@ import app.pageos.ui.theme.PageTheme
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.html.HtmlDecorationTemplate
 import org.readium.r2.navigator.html.HtmlDecorationTemplates
+import org.readium.r2.navigator.epub.css.RsProperties
+import org.readium.r2.navigator.epub.css.Color as CssColor
 import java.util.Locale
 
 /** Extras key telling the template which page theme the highlight sits on. */
@@ -55,3 +57,21 @@ internal fun pageOsDecorationTemplates(): HtmlDecorationTemplates =
             ),
         )
     }
+
+/**
+ * Text-selection colours (ReadiumCSS `--RS__selection*`). Readium's CSS colour type only takes opaque
+ * `#RRGGBB`, so each theme gets its tint pre-mixed over its own page colour:
+ * White = #1A1A1A at 18%, Sepia = #3B2E22 at 20%, Dark = white at 22%, Black = white at 20%.
+ * Fixed per navigator, so a theme change rebuilds it.
+ */
+internal fun selectionCss(theme: PageTheme): Pair<String, String> = when (theme) {
+    PageTheme.White -> "#D6D6D6" to "#1A1A1A"
+    PageTheme.Sepia -> "#CFC6B4" to "#3B2E22"
+    PageTheme.Dark -> "#404040" to "#FFFFFF"
+    PageTheme.Black -> "#333333" to "#FFFFFF"
+}
+
+internal fun RsProperties.withSelectionColours(theme: PageTheme): RsProperties {
+    val (background, text) = selectionCss(theme)
+    return copy(selectionBackgroundColor = CssColor.Hex(background), selectionTextColor = CssColor.Hex(text))
+}

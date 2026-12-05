@@ -78,6 +78,9 @@ fun ReaderScreen(onBack: () -> Unit, vm: ReaderViewModel = hiltViewModel()) {
     // Bottom sheets (Aa, highlight, define) handle Back themselves.
     val darkChromeOnTop = state.panel == Panel.Overlay || state.panel == Panel.Contents || state.panel == Panel.Search
     BackHandler(enabled = darkChromeOnTop) { vm.closePanel() }
+    // Back with text selected only clears the selection (declared later, so it wins over the one above).
+    val hasSelection by vm.engine.hasSelection.collectAsStateWithLifecycle()
+    BackHandler(enabled = hasSelection) { vm.engine.clearSelection() }
 
     SystemBars(
         visible = darkChromeOnTop || state.phase == ReaderPhase.Failed,

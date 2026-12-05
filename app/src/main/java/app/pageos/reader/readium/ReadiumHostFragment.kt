@@ -9,6 +9,7 @@ import android.webkit.WebView
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentContainerView
 import androidx.fragment.app.FragmentFactory
+import java.lang.ref.WeakReference
 
 /**
  * Hosts the [org.readium.r2.navigator.epub.EpubNavigatorFragment] inside `AndroidFragment`.
@@ -28,8 +29,13 @@ class ReadiumHostFragment : Fragment() {
 
     fun attach(engine: ReadiumReaderEngine) {
         this.engine = engine
+        engine.host = WeakReference(this)
         showNavigator()
     }
+
+    /** Swaps in a fresh navigator at the engine's last location (for settings fixed at creation). */
+    fun rebuildNavigator() = showNavigator(force = true)
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         childFragmentManager.fragmentFactory = RestoredReadiumPlaceholders
@@ -55,11 +61,11 @@ class ReadiumHostFragment : Fragment() {
         showNavigator()
     }
 
-    private fun showNavigator() {
+    private fun showNavigator(force: Boolean = false) {
         val engine = engine ?: return
         if (view == null || childFragmentManager.isStateSaved) return
         val current = childFragmentManager.findFragmentById(CONTAINER_ID)
-        if (current != null && current === engine.navigator) return
+        if (!force && current != null && current === engine.navigator) return
         val navigator = engine.createNavigator() ?: return
         childFragmentManager.beginTransaction()
             .setReorderingAllowed(true)

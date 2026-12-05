@@ -155,6 +155,9 @@ interface ReaderEngine {
 
     fun clearSelection() {}
 
+    /** True while text is selected on the page (Back should clear it rather than leave the reader). */
+    val hasSelection: StateFlow<Boolean> get() = NO_SELECTION
+
     /** Replaces every highlight drawn on the page. Call again whenever the list changes. */
     fun setHighlights(marks: List<HighlightMark>) {}
 
@@ -179,6 +182,7 @@ interface ReaderEngine {
     private companion object {
         val EMPTY_TOC: StateFlow<List<TocItem>> = MutableStateFlow(emptyList())
         val NO_PAGE: StateFlow<PageInfo?> = MutableStateFlow(null)
+        val NO_SELECTION: StateFlow<Boolean> = MutableStateFlow(false)
     }
 
     fun interface Factory {

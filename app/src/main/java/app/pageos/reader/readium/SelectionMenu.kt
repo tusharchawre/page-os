@@ -21,12 +21,16 @@ import org.readium.r2.shared.publication.Locator
 internal class SelectionMenu(
     private val navigator: () -> EpubNavigatorFragment?,
     private val onAction: (SelectionAction, Locator) -> Unit,
+    private val onSelectionChanged: (Boolean) -> Unit,
 ) : ActionMode.Callback {
+    /** Set while we close the toolbar ourselves but keep the text selected (Highlight/Define). */
+    private var keepingSelection = false
 
     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
         menu.add(Menu.NONE, ID_HIGHLIGHT, 0, "Highlight")
         menu.add(Menu.NONE, ID_DEFINE, 1, "Define")
         menu.add(Menu.NONE, ID_COPY, 2, "Copy")
+        onSelectionChanged(true)
         return true
     }
 
@@ -36,7 +40,9 @@ internal class SelectionMenu(
         val nav = navigator() ?: return false
         nav.lifecycleScope.launch {
             val locator = nav.currentSelection()?.locator
+            keepingSelection = locator != null && item.itemId != ID_COPY
             mode.finish()
+            keepingSelection = false
             if (locator == null) return@launch
             when (item.itemId) {
                 ID_HIGHLIGHT -> onAction(SelectionAction.Highlight, locator)
@@ -50,7 +56,10 @@ internal class SelectionMenu(
         return true
     }
 
-    override fun onDestroyActionMode(mode: ActionMode) {}
+    // Chromium finishes the toolbar when the selection goes away (tap elsewhere, clearSelection).
+    override fun onDestroyActionMode(mode: ActionMode) {
+        if (!keepingSelection) onSelectionChanged(false)
+    }
 
     private fun copy(context: Context, text: String) {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("PageOS", text))

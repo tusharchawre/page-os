@@ -1,16 +1,19 @@
 [versions]
-agp = "8.11.1"
-kotlin = "2.1.21"
-ksp = "2.1.21-2.0.2"
-hilt = "2.56.2"
+agp = "8.13.2"
+kotlin = "2.3.20"
+ksp = "2.3.15"
+hilt = "2.58"
 hiltNavigationCompose = "1.2.0"
-room = "2.7.2"
+room = "2.8.5"
 composeBom = "2025.06.01"
 activityCompose = "1.10.1"
 lifecycle = "2.9.1"
 coreKtx = "1.16.0"
 datastore = "1.1.7"
 junit = "4.13.2"
+desugar = "2.1.5"
+readium = "3.3.0"
+coil = "3.2.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -30,6 +33,10 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+readium-shared = { module = "org.readium.kotlin-toolkit:readium-shared", version.ref = "readium" }
+readium-streamer = { module = "org.readium.kotlin-toolkit:readium-streamer", version.ref = "readium" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
 junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]

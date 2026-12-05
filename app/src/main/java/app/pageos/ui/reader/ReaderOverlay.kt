@@ -1,5 +1,8 @@
 package app.pageos.ui.reader
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,7 +147,13 @@ private fun ChromeButton(icon: ImageVector, label: String, onClick: () -> Unit) 
 
 @Composable
 private fun ToolButton(onClick: () -> Unit, label: String, content: @Composable () -> Unit) {
-    Box(Modifier.size(52.dp).clickable(onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
         content()
     }
 }

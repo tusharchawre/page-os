@@ -30,12 +30,16 @@ Phases from the spec. Each ends with something usable on the phone.
 - Launcher icon from the canvas logo (adaptive + monochrome)
 - Known: one TOC title per file (multi-chapter files show the first); font size 1.1× is a guess to check against the canvas
 
-## Phase 4 — Kindle polish  ⏭ next
-- [ ] Aa sheet with live prefs (font Literata/Source Serif/Atkinson bundled, size, line height, margins, justify, theme, brightness) persisted in DataStore
-- [ ] Full overlay: scrubber with chapter ticks, bookmark toggle, Contents / Aa / search buttons (canvas: ReaderOverlay)
-- [ ] Contents sheet: Chapters (current marked) · Bookmarks · Highlights tabs
-- [ ] "12 min left in chapter" from reading_sessions speed (Library hero + footer)
-## Phase 5 — Reading tools
+## Phase 4 — Kindle polish  ✅ verified on phone (2026-12-06)
+- Aa sheet (ui/reader/aa): font (Literata / Source Serif 4 / Atkinson, bundled OFL), size, line spacing, margins, justify, 4 page themes, brightness (Auto or manual); live behind the sheet; prefs global in DataStore (`data/prefs/ReaderPrefsRepository`)
+- Pinch on the page → "Text N%" pill, font scale written on release (engine `PinchFrameLayout`) — not testable over adb (single pointer); try it by hand
+- Overlay per canvas: back/title/bookmark toggle, "Chapter · N min left" + %, scrubber with chapter ticks (jump on release), Contents / Aa / Highlights
+- Contents sheet: Chapters (current marked, %), Bookmarks (tap jumps, long-press deletes), Highlights (empty until Phase 5)
+- Time left in chapter from reading_sessions speed (book → all books → 1.2 min/page)
+- Verified: Aa theme/size live with position kept across re-flow, Contents jump, bookmark add + list
+- Fixed on device: overlay tool buttons had no accessibility labels
+
+## Phase 5 — Reading tools  ⏭ in progress
 ## Phase 6 — Optional (PDF, stats export)
 
 ## Open questions (from spec)

@@ -47,6 +47,10 @@ Phases from the spec. Each ends with something usable on the phone.
 - Search: full-screen, results grouped by chapter with bolded match, tap jumps to the page
 - Known: no temporary mark on the search hit after jumping; pinch still only hand-tested
 
+## Release  ✅ (2026-12-06)
+- Signed release (R8-minified, 6 MB) installed on the phone as "PageOS" (app.pageos); debug builds install beside it as "PageOS dev" (app.pageos.debug)
+- Smoke-tested release: picker import + cover, open, page turns, overlay, resume after kill, selection menu, Define
+
 ## Phase 6 — Optional (PDF, stats export)
 
 ## Later — universal reader (requested 2026-12-06, after v1)

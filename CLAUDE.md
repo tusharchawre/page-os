@@ -16,11 +16,15 @@ Native Android (Kotlin) EPUB reader with a Kindle feel. Fully offline, one perso
 ## Commands
 ```sh
 ./gradlew assembleDebug testDebugUnitTest   # build + unit tests
-./gradlew installDebug                      # to the phone (adb over USB/Wi-Fi)
+./gradlew installDebug                      # "PageOS dev" (app.pageos.debug) to the phone
+./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk   # signed release (app.pageos)
 ~/Library/Android/sdk/platform-tools/adb devices
 ```
 **Gradle gotchas (this Mac):** run Gradle outside the Claude Code sandbox (`dangerouslyDisableSandbox`) — inside it the JVM has no network, and a daemon started there poisons later builds (`pkill -f GradleDaemon` to recover). The wrapper can't download Gradle itself (Java times out on GitHub's redirect); `~/.gradle/wrapper/dists/gradle-8.14.3-bin/` was seeded by hand.
 Toolchain is pinned by Readium 3.3.0 (Kotlin 2.3 metadata, compileSdk 36, desugaring). Readium 3.4 needs compileSdk 37; Hilt ≥2.59 needs AGP 9.
+
+**Release signing:** key at `~/.android/keystores/pageos-release.jks`, passwords in the gitignored `keystore.properties` at the repo root (never commit either). Losing the key means the sideloaded app can't be updated without uninstalling it — keep a backup. Release is R8-minified; after adding a library, smoke-test the release (import, open, resume after kill, Define).
+If adb loses the phone (Wi-Fi debugging port changes): `adb kill-server && adb start-server`, then `adb mdns services` finds it.
 
 **On-phone testing:** phone (I2011) over Wi-Fi adb. Drive the UI with `tools/tap.sh "<regex>"` (`LONG=1` for long-press): it refuses to tap unless PageOS is in front, no call is active, and the node belongs to PageOS — a raw `adb shell input tap` once answered an incoming call. Screenshot: `adb exec-out screencap -p > s.png && sips -Z 500 s.png --out s.png`. Test EPUBs are in `/sdcard/Download` (Gutenberg: Meditations, Walden, Frankenstein) and in the app's `cache/in/` for `am start -a VIEW -d file://…` imports.
 

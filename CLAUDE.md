@@ -1,0 +1,34 @@
+# PageOS
+
+Native Android (Kotlin) EPUB reader with a Kindle feel. Fully offline, one person, one phone.
+
+- **Spec (source of truth for scope):** https://claude.ai/artifact/VjFzmqgRZNUXCBxNSbkQ5J
+- **Design canvas (source of truth for look):** https://claude.ai/artifact/E3nCvXT96AuVs27F4kPhCQ
+- **Progress / next steps:** `PROGRESS.md` — read it first, update it at the end of each phase.
+
+## Rules
+- Kotlin + Compose only. No JS, Expo or bun in this project.
+- Screens talk to ViewModels, never to Readium. Readium sits behind the `ReaderEngine` interface (Phase 3).
+- Positions are saved as engine-neutral JSON (chapter href, progression, text snippet). Never index-based starts.
+- Colours/type come from `ui/theme/Tokens.kt`, which mirrors the design canvas. Where the spec's hex values differ from the canvas, the canvas wins (spec: "the design chat owns their look").
+- Room schema changes: bump the DB version and add a migration; schemas are exported to `app/schemas/`.
+
+## Commands
+```sh
+./gradlew assembleDebug testDebugUnitTest   # build + unit tests
+./gradlew installDebug                      # to the phone (adb over USB/Wi-Fi)
+~/Library/Android/sdk/platform-tools/adb devices
+```
+JDK 17 (Homebrew), Android SDK at `~/Library/Android/sdk` (platform 36). Versions live in `gradle/libs.versions.toml`.
+
+## Layout
+```
+app/src/main/java/app/pageos/
+  PageOsApp.kt, MainActivity.kt   Hilt app, single activity
+  data/db/                         Room entities, DAOs, database
+  data/                            repositories, small pure helpers
+  di/                              Hilt modules
+  ui/theme/                        tokens, Geist font, PageOsTheme
+  ui/icons/                        stroke icons drawn to match the canvas
+  ui/library/                      Library screen + ViewModel
+```

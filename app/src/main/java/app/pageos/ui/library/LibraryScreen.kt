@@ -99,7 +99,8 @@ fun LibraryScreen(
 
     LaunchedEffect(vm) {
         vm.importResults.collect { result ->
-            // One coroutine per result so a queue of snackbars never backs up the importer.
+            // Newest result replaces the one on screen; one coroutine each so the importer never waits on the UI.
+            snackbar.currentSnackbarData?.dismiss()
             launch {
                 val added = result as? ImportResult.Added
                 val outcome = snackbar.showSnackbar(

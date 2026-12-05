@@ -22,6 +22,8 @@ Native Android (Kotlin) EPUB reader with a Kindle feel. Fully offline, one perso
 **Gradle gotchas (this Mac):** run Gradle outside the Claude Code sandbox (`dangerouslyDisableSandbox`) — inside it the JVM has no network, and a daemon started there poisons later builds (`pkill -f GradleDaemon` to recover). The wrapper can't download Gradle itself (Java times out on GitHub's redirect); `~/.gradle/wrapper/dists/gradle-8.14.3-bin/` was seeded by hand.
 Toolchain is pinned by Readium 3.3.0 (Kotlin 2.3 metadata, compileSdk 36, desugaring). Readium 3.4 needs compileSdk 37; Hilt ≥2.59 needs AGP 9.
 
+**On-phone testing:** phone (I2011) over Wi-Fi adb. Drive the UI with `tools/tap.sh "<regex>"` (`LONG=1` for long-press): it refuses to tap unless PageOS is in front, no call is active, and the node belongs to PageOS — a raw `adb shell input tap` once answered an incoming call. Screenshot: `adb exec-out screencap -p > s.png && sips -Z 500 s.png --out s.png`. Test EPUBs are in `/sdcard/Download` (Gutenberg: Meditations, Walden, Frankenstein) and in the app's `cache/in/` for `am start -a VIEW -d file://…` imports.
+
 JDK 17 (Homebrew), Android SDK at `~/Library/Android/sdk` (platform 36). Versions live in `gradle/libs.versions.toml`.
 
 ## Layout

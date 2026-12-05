@@ -9,14 +9,16 @@ Phases from the spec. Each ends with something usable on the phone.
 - Library screen: header with Search / Import, empty state, 3-column shelf grid with typographic covers (ready for Phase 2)
 - Unit tests: shelf labels (`New` / `62%` / `Finished`)
 
-## Phase 2 — Import + shelf  ✅ code done, ⏳ untested on device (2026-12-05)
+## Phase 2 — Import + shelf  ✅ verified on phone (2026-12-05)
 - Readium 3.3.0 importer (`data/importer/ReadiumBookImporter.kt`): stream-copy + SHA-256, dedupe, parse title/author/language/cover, cover → JPEG ≤1200px; invalid files leave nothing behind
 - `ImportController`: one import at a time (mutex), results on a buffered channel so cold-start "Open with" snackbars aren't lost
 - Intents: VIEW (epub, octet-stream *.epub), SEND, SEND_MULTIPLE → MainActivity → ImportController
 - Library: + picker (multi), snackbars (Added *Title* · Open / Already on your shelf / Not a valid EPUB), Coil covers with typographic fallback, Continue Reading hero (% only until Phase 3), filter segments + Sort menu, long-press sheet (Details, Mark finished/unread, Delete w/ confirm)
 - "Mark as unread" resets progress and saved position
 - Tests: 21 unit tests (shelf labels, shelf query, repository delete/status, importer helpers)
-- To verify on the phone: import via picker, share sheet, browser "Open with"; duplicate; a non-EPUB; delete
+- Verified on phone: picker, VIEW and SEND imports with covers; invalid and duplicate messages; Details; mark finished + Finished filter; Title sort; delete removes row, epub and cover
+- Fix from device test: newest snackbar replaces the current one (they used to queue behind a 10 s "Added")
+- Not yet seen on device: Continue Reading hero (needs a READING book → Phase 3), browser download "Open with" from Chrome
 
 ## Phase 3 — Reader core  ⏭ next
 - [ ] `ReaderEngine` interface + Readium `EpubNavigatorFragment` in `AndroidFragment`

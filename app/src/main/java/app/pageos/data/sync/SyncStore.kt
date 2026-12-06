@@ -3,6 +3,15 @@ package app.pageos.data.sync
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import app.pageos.data.db.PageOsDatabase
 import app.pageos.data.importer.BookImporter
 import app.pageos.data.importer.ImportResult
@@ -23,6 +32,20 @@ class SyncStore @Inject constructor(
     private val importer: BookImporter,
 ) {
     private val dao get() = db.sync()
+
+    private val _activity = MutableStateFlow<String?>(null)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var clearing: Job? = null
+
+    /** What sync is doing right now, for the Library ("Adding Dune from your Mac…"); null: nothing. */
+    val activity: StateFlow<String?> = _activity.asStateFlow()
+
+    /** Shows [text] (null hides it); it clears itself after two minutes if nothing follows. */
+    fun show(text: String?) {
+        _activity.value = text
+        clearing?.cancel()
+        if (text != null) clearing = scope.launch { delay(120_000); _activity.value = null }
+    }
 
     /** Book files waiting to be imported by the next [apply], named <hash>.epub. */
     val incoming: File get() = File(context.cacheDir, "sync-in").apply { mkdirs() }
@@ -66,6 +89,7 @@ class SyncStore @Inject constructor(
             if (gone != null && gone.at >= b.updatedAt) continue
             val file = File(incoming, "${b.fileHash}.epub")
             if (!file.exists()) { missing += b.fileHash; continue }
+            show("Adding ${b.title ?: "a book"} from your Mac…")
             when (val r = importer.import(Uri.fromFile(file))) {
                 is ImportResult.Added -> if (r.book.fileHash == b.fileHash) imported += b.fileHash else missing += b.fileHash
                 is ImportResult.Duplicate -> imported += b.fileHash
@@ -159,6 +183,7 @@ class SyncStore @Inject constructor(
             }
         }
         removedFiles.forEach { it.delete() }
+        show(null)
         return SyncApplied(applied, missing.toList())
     }
 

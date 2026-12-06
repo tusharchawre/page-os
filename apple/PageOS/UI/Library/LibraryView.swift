@@ -22,6 +22,7 @@ struct LibraryView: View {
             c.bg.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 header
+                if let m = SyncStatus.shared.message { syncing(m) }
                 if model.books.isEmpty {
                     empty
                 } else {
@@ -77,6 +78,16 @@ struct LibraryView: View {
             }
         }
         .offset(x: 10)
+    }
+
+    /// A book on its way from the phone: small spinner and what's happening.
+    private func syncing(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small).scaleEffect(0.8).tint(c.muted).frame(width: 14, height: 14)
+            Text(text).font(.geist(13)).foregroundStyle(c.muted).lineLimit(1)
+        }
+        .padding(.top, 4)
+        .transition(.opacity)
     }
 
     private func closeSearch() {

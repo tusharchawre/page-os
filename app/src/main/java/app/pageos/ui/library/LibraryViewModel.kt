@@ -1,5 +1,6 @@
 package app.pageos.ui.library
 
+import app.pageos.data.sync.SyncStore
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -35,7 +36,11 @@ class LibraryViewModel @Inject constructor(
     private val repo: BookRepository,
     private val imports: ImportController,
     private val saved: SavedStateHandle,
+    sync: SyncStore,
 ) : ViewModel() {
+    /** "Adding Dune from your Mac…" while sync brings a book in; null otherwise. */
+    val syncActivity: StateFlow<String?> = sync.activity
+
     private val sort = saved.getStateFlow(KEY_SORT, ShelfSort.Recent)
     private val filter = saved.getStateFlow(KEY_FILTER, ShelfFilter.All)
 

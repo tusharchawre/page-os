@@ -66,6 +66,7 @@ class SyncProvider : ContentProvider() {
             }
             "incoming" -> {
                 require(mode.startsWith("w"))
+                store.show("Getting a book from your Mac…")
                 val file = File(store.incoming, "${hash(segments)}.epub")
                 ParcelFileDescriptor.open(
                     file,

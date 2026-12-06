@@ -1,5 +1,13 @@
 import Foundation
+import Observation
 import os
+
+/// What sync is doing right now, for the Library ("Getting Dune from your phone…"); nil: nothing.
+@MainActor @Observable
+final class SyncStatus {
+    static let shared = SyncStatus()
+    var message: String?
+}
 
 /// Syncs the library with Focus Protocol (FP) on this Mac, which carries it to the phone
 /// (docs/MAC_PORT.md §9): FP's server answers on the loopback. Every 20 s while PageOS runs, and
@@ -115,7 +123,9 @@ actor SyncClient {
         // Files for new books, from FP (the phone sent them).
         let have = Set(try await store.hashes())
         let onMac = Set(body.hashes)
-        for b in body.payload.books ?? [] where b.deleted != 1 && !have.contains(b.fileHash) && onMac.contains(b.fileHash) {
+        let arriving = (body.payload.books ?? []).filter { $0.deleted != 1 && !have.contains($0.fileHash) && onMac.contains($0.fileHash) }
+        await show(arriving.first.map { "Getting \($0.title ?? "a book") from your phone…" + (arriving.count > 1 ? " (\(arriving.count) books)" : "") })
+        for b in arriving {
             let dest = SyncStore.incoming.appendingPathComponent("\(b.fileHash).epub")
             if FileManager.default.fileExists(atPath: dest.path) { continue }
             if let (tmp, resp) = try? await session.download(from: fileURL(b.fileHash)),
@@ -123,10 +133,16 @@ actor SyncClient {
                 try? FileManager.default.moveItem(at: tmp, to: dest)
             }
         }
-        let result = try await store.apply(body.payload)
+        let result: (applied: Int, missing: Set<String>)
+        do { result = try await store.apply(body.payload) } catch { await show(nil); throw error }
+        await show(nil)
         if result.applied > 0 { log.info("sync: \(result.applied) changes from the phone") }
         // A book whose file hasn't reached FP yet: the same rows again next time.
         if result.missing.isEmpty { pulled = body.next }
+    }
+
+    private func show(_ message: String?) async {
+        await MainActor.run { SyncStatus.shared.message = message }
     }
 
     private func fileURL(_ hash: String) -> URL {

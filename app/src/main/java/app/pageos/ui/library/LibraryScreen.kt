@@ -1,5 +1,7 @@
 package app.pageos.ui.library
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -93,6 +95,7 @@ fun LibraryScreen(
     onOpenBook: (BookEntity) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val syncing by vm.syncActivity.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val openBook by rememberUpdatedState(onOpenBook)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
@@ -115,6 +118,7 @@ fun LibraryScreen(
 
     LibraryContent(
         state = state,
+        syncing = syncing,
         snackbar = snackbar,
         onImport = { picker.launch(EpubMimeTypes) },
         onSearch = onSearch,
@@ -135,6 +139,7 @@ internal fun ImportResult.snackbarMessage(): String = when (this) {
 @Composable
 fun LibraryContent(
     state: LibraryState,
+    syncing: String? = null,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onImport: () -> Unit = {},
     onSearch: () -> Unit = {},
@@ -166,6 +171,7 @@ fun LibraryContent(
                     ChromeIconButton(PageOsIcons.Add, "Import EPUB", onImport)
                 }
             }
+            syncing?.let { SyncingRow(it) }
             when (state) {
                 LibraryState.Loading -> Unit
                 LibraryState.Empty -> EmptyShelf(Modifier.weight(1f))
@@ -208,6 +214,17 @@ private fun Modifier.bookClicks(book: BookEntity, onOpen: (BookEntity) -> Unit, 
 private fun ChromeIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(icon, contentDescription = label, tint = LocalChrome.current.fg)
+    }
+}
+
+/** A book on its way from the other device: small spinner and what's happening. */
+@Composable
+private fun SyncingRow(text: String) {
+    val c = LocalChrome.current
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(14.dp), color = c.muted, strokeWidth = 1.5.dp, trackColor = Color.Transparent)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

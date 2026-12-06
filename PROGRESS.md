@@ -51,11 +51,11 @@ Phases from the spec. Each ends with something usable on the phone.
 - Signed release (R8-minified, 6 MB) installed on the phone as "PageOS" (app.pageos); debug builds install beside it as "PageOS dev" (app.pageos.debug)
 - Smoke-tested release: picker import + cover, open, page turns, overlay, resume after kill, selection menu, Define
 
-## Sync: phone ⇄ Mac ⇄ Focus Protocol  ✅ built (2026-12-07), not deployed
+## Sync: phone ⇄ Mac ⇄ Focus Protocol  ✅ live (2026-12-07)
 
-Design and details: `docs/MAC_PORT.md` §9 / §9.1. PageOS rides Focus Protocol's pairing; books (with their EPUB files), positions, bookmarks, highlights and sessions sync both ways, newer wins; pages read are *added* to one FP count habit (Settings › PageOS in FP). Code: Android `data/sync/`, Mac `apple/PageOS/Sync/`, FP branch `pageos-sync` (worktree `../focus-protocol-pageos`).
+Design and details: `docs/MAC_PORT.md` §9 / §9.1. PageOS rides Focus Protocol's pairing; books (with their EPUB files), positions, bookmarks, highlights and sessions sync both ways, newer wins; pages read are *added* to one FP count habit (Settings › PageOS in FP). Code: Android `data/sync/`, Mac `apple/PageOS/Sync/`, FP `src/sync/reading.ts` + `pageos.ts` (merged to FP main, FP 1.4.0).
 
-**To go live (in order):** merge FP `pageos-sync`, bump FP's version, build its APK (`bunx eas-cli build -p android --profile preview`, native change) and install; `bun mac/build-app.ts --install` for FP on the Mac and open it once (migrates to v22); install the PageOS debug/release APK (Room v2); in FP › Settings › PageOS pick the reading habit. Phone FP and Mac FP must be updated together (sync refuses different schemas).
+**Deployed 2026-12-07:** PageOS release (Room v2) and FP 1.4.0 (`eas build --local`, EAS key) on the phone over Wi-Fi adb; FP on the Mac via `bun mac/build-app.ts --install` (schema 22); reading habit = FP's "Read". First sync carried the phone's 3 books (files included) and sessions to PageOS on the Mac. The Mac's own test books were removed without tombstones, so nothing was deleted on the phone.
 
 **Next:** phone-side background sync (today it runs while FP is open); a "Synced" hint in PageOS.
 

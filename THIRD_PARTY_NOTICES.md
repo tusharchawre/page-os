@@ -2,7 +2,7 @@
 
 PageOS's own code is MIT-licensed (see `LICENSE`). It bundles or depends on the following.
 
-## Bundled in the APK
+## Bundled in the apps
 
 | Component | License | Where |
 |---|---|---|
@@ -11,6 +11,8 @@ PageOS's own code is MIT-licensed (see `LICENSE`). It bundles or depends on the 
 | Atkinson Hyperlegible (Braille Institute) | SIL OFL 1.1 | `app/src/main/assets/fonts/atkinson-hyperlegible-*.ttf` |
 | Geist (Vercel) | SIL OFL 1.1 | `app/src/main/res/font/geist.ttf` |
 
+The Mac app bundles the same four fonts (`apple/PageOS/Resources/Fonts/`).
+
 The SIL Open Font License 1.1 text: https://openfontlicense.org/open-font-license-official-text/
 
 ## Libraries
@@ -18,6 +20,11 @@ The SIL Open Font License 1.1 text: https://openfontlicense.org/open-font-licens
 | Library | License |
 |---|---|
 | Readium Kotlin Toolkit (readium-shared, -streamer, -navigator) | BSD 3-Clause |
+| Readium Swift Toolkit (Mac app) | BSD 3-Clause |
+| GRDB.swift (Mac app) | MIT |
+| Readium Swift's dependencies: ZIPFoundation, Zip, SwiftSoup, Fuzi, DifferenceKit, SQLite.swift | MIT |
+| Readium Swift's dependencies: GCDWebServer (Readium fork) | BSD 3-Clause |
+| Readium Swift's dependencies: CryptoSwift | zlib-style (CryptoSwift license) |
 | AndroidX (Core, Activity, Fragment, Lifecycle, Navigation, Room, DataStore), Jetpack Compose, Material 3 | Apache 2.0 |
 | Dagger / Hilt | Apache 2.0 |
 | Coil 3 | Apache 2.0 |

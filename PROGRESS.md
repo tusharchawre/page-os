@@ -57,7 +57,11 @@ Design and details: `docs/MAC_PORT.md` §9 / §9.1. PageOS rides Focus Protocol'
 
 **Deployed 2026-12-07:** PageOS release (Room v2) and FP 1.4.0 (`eas build --local`, EAS key) on the phone over Wi-Fi adb; FP on the Mac via `bun mac/build-app.ts --install` (schema 22); reading habit = FP's "Read". First sync carried the phone's 3 books (files included) and sessions to PageOS on the Mac. The Mac's own test books were removed without tombstones, so nothing was deleted on the phone.
 
-**Next:** phone-side background sync (today it runs while FP is open); a "Synced" hint in PageOS.
+**Verified live:** phone → Mac (3 books + files, positions, sessions) and Mac → phone (Ready Player Two added on the Mac appeared on the phone). The Library shows a spinner while a book arrives.
+
+**Lesson:** Android's SQLite runs with recursive triggers on (the Mac's doesn't). A trigger that updates its own table must stop by itself (`SyncSql.kt`: only while `updatedAt` hasn't moved forward, and always move it forward). The first v2 build failed every book insert and position save on the phone until this was fixed.
+
+**Next:** FP background sync on the phone (expo-background-task, ~15 min, Wi-Fi only, skip when the Mac isn't reachable); today the phone side syncs only while FP is open. FP could pass the book title to PageOS while a file downloads (the phone's spinner says "a book" until then).
 
 ## Mac app (apple/) — Catalyst + Readium Swift 3.11.1  ✅ M0–M5 built (2026-12-06)
 - M0 spike passed on Catalyst (open, paginate, resume, live prefs, highlight, search); user checked keys/rendering by hand

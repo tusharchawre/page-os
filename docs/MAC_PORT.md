@@ -168,5 +168,6 @@ Order of work: (1) Mac spike → Mac milestones; (2) PageOS Android: Room v2 (`u
 - **FP (branch `pageos-sync`):** schema v22 `reading_book/bookmark/highlight/session`, synced, change time = the row's `updated_at` (so the newer edit wins whichever reaches FP last). New sessions add `positions_read` to the habit in setting `pageosHabitId` (Settings › PageOS) as one `habit_log` row, `source 'auto'`. Phone: `PageosBridge.kt` + `src/sync/pageos.ts` run around each Mac sync (also without a Mac). Mac server: `/api/reading/{push,pull,files,file}` on the loopback, `/sync/reading/{files,file}` on the Wi-Fi; book files in `<FP data>/books/<sha256>.epub`.
 - **Mac:** `SyncClient` polls FP every 20 s (and shortly after reading stops); `PAGEOS_FP_URL` points it at a test server.
 - **Verified:** FP tests (82, incl. phone⇄Mac with PageOS rows and files), Android unit tests, Mac tests (17), and a live run of PageOS for Mac against FP's new server (push, files, pull of a phone book + highlight + session, pages to the habit on the right day).
-- **Not yet:** the phone side runs only while FP is open (no background sync); FP needs a new APK (native module) and the Mac app update together (sync refuses mismatched schemas).
+- **Not yet:** the phone side runs only while FP is open (no background sync). FP's phone APK and Mac app must be updated together (sync refuses mismatched schemas).
+- **Android SQLite has recursive triggers on:** the stamp triggers guard themselves (`NEW.updatedAt <= OLD.updatedAt`, and always move it forward).
 

@@ -52,7 +52,6 @@ struct AaPanel: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0x3A3A3A)).frame(width: 36, height: 4).padding(.top, 8)
             HStack {
                 Text("Display").font(.geist(17, 600))
                 Spacer()
@@ -61,7 +60,6 @@ struct AaPanel: View {
                 }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction)
             }
-            .padding(.top, 8)
         }
     }
 

@@ -10,6 +10,7 @@ struct ReaderView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(\.scenePhase) private var scenePhase
     @State private var scrubTarget: Double?
+    @State private var sheetOffset: CGFloat = 0
 
     init(bookId: String) {
         self.bookId = bookId
@@ -134,6 +135,20 @@ struct ReaderView: View {
         .onHover { model.chromeOverChrome = $0 }
     }
 
+    /// Down past 100 pt (or a quick flick) closes the sheet; less springs it back.
+    private var sheetDrag: some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { sheetOffset = max(0, $0.translation.height) }
+            .onEnded { g in
+                if g.translation.height > 100 || g.predictedEndTranslation.height > 260 {
+                    model.panel = nil
+                    sheetOffset = 0
+                } else {
+                    withAnimation(.spring(duration: 0.25)) { sheetOffset = 0 }
+                }
+            }
+    }
+
     // MARK: Sheets: the phone's bottom sheets (#161616, 24 pt top corners) over a dimmed page
 
     @ViewBuilder private var sheet: some View {
@@ -143,7 +158,12 @@ struct ReaderView: View {
                     Color.black.opacity(0.32).ignoresSafeArea()
                         .contentShape(Rectangle())
                         .onTapGesture { model.panel = nil }
-                    Group {
+                    VStack(spacing: 0) {
+                        // The handle: drag the sheet down to close it, like the phone.
+                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0x3A3A3A)).frame(width: 36, height: 4)
+                            .frame(maxWidth: .infinity).frame(height: 20)
+                            .contentShape(Rectangle())
+                            .gesture(sheetDrag)
                         switch panel {
                         case .aa: ScrollView { AaPanel(model: model) }.scrollIndicators(.never).frame(maxHeight: geo.size.height * 0.85).fixedSize(horizontal: false, vertical: true)
                         case .contents: ContentsPanel(model: model).frame(height: geo.size.height * 0.8)
@@ -152,6 +172,7 @@ struct ReaderView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .background(Chrome.dark.surface, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
+                    .offset(y: sheetOffset)
                     .environment(\.colorScheme, .dark)
                     .scrollContentBackground(.hidden)
                     .transition(.move(edge: .bottom))

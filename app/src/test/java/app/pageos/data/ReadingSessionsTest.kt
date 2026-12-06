@@ -51,6 +51,20 @@ class ReadingSessionsTest {
         assertEquals(1, t.end(10_000)!!.pagesTurned)
     }
 
+    @Test fun countsPositionsReadGoingForwardOnly() {
+        val t = ReadingSessionTracker("b")
+        t.start(0)
+        t.onLocation(at(0.0), 10) // restored page
+        t.onLocation(at(0.1), 11)
+        t.onLocation(at(0.2), 13) // two positions on one screen
+        t.onLocation(at(0.5, "ch3.xhtml"), 80) // contents jump
+        t.onLocation(at(0.4, "ch3.xhtml"), 79) // back a page
+        t.onLocation(at(0.5, "ch3.xhtml"), null) // engine without positions
+        val s = t.end(60_000)!!
+        assertEquals(5, s.pagesTurned)
+        assertEquals(3, s.positionsRead)
+    }
+
     @Test fun openingMovesUnreadToReadingOnly() {
         assertEquals(ReadingStatus.READING, openedStatus(ReadingStatus.UNREAD))
         assertEquals(ReadingStatus.READING, openedStatus(ReadingStatus.READING))

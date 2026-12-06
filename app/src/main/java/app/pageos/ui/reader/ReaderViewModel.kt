@@ -152,7 +152,7 @@ class ReaderViewModel @Inject constructor(
             engine.location.filterNotNull()
                 .onEach { loc ->
                     latest = loc
-                    tracker.onLocation(loc)
+                    tracker.onLocation(loc, engine.position.value)
                     _state.update { it.copy(location = loc) }
                 }
                 .debounce(500)

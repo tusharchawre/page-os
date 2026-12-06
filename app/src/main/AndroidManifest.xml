@@ -51,5 +51,11 @@
                 <data android:mimeType="application/epub+zip" />
             </intent-filter>
         </activity>
+        <!-- Focus Protocol carries the library to the Mac and counts the pages read
+             (data/sync/SyncProvider.kt checks that the caller is Focus Protocol). -->
+        <provider
+            android:name=".data.sync.SyncProvider"
+            android:authorities="${applicationId}.sync"
+            android:exported="true" />
     </application>
 </manifest>

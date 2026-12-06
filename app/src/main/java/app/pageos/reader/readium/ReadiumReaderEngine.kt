@@ -65,6 +65,8 @@ class ReadiumReaderEngine(
 ) : ReaderEngine {
     private val _location = MutableStateFlow<BookLocation?>(null)
     override val location: StateFlow<BookLocation?> = _location.asStateFlow()
+    private val _position = MutableStateFlow<Int?>(null)
+    override val position: StateFlow<Int?> = _position.asStateFlow()
 
     private val _taps = MutableSharedFlow<TapZone>(extraBufferCapacity = 8)
     override val taps: Flow<TapZone> = _taps.asSharedFlow()
@@ -192,6 +194,7 @@ class ReadiumReaderEngine(
         nav.lifecycleScope.launch {
             nav.currentLocator.collect {
                 resumeLocator = it
+                _position.value = it.locations.position
                 _location.value = it.toBookLocation(titlesByHref)
             }
         }

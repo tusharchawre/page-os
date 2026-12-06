@@ -35,6 +35,8 @@ data class BookLocation(
     }
 }
 
+private val NO_POSITION: StateFlow<Int?> = MutableStateFlow(null)
+
 enum class TapZone { Left, Centre, Right }
 
 /** Bundled reading fonts; files live in `assets/fonts/` (all SIL OFL). */
@@ -125,6 +127,12 @@ data class SearchHit(val anchor: TextAnchor, val chapterTitle: String?, val tota
 interface ReaderEngine {
     /** Current position; updates on every page turn. Null until the first page is shown. */
     val location: StateFlow<BookLocation?>
+
+    /**
+     * Index of the current page among the book's fixed positions (Readium: ~1,024 characters
+     * each), set before [location] changes. Null when the engine has none.
+     */
+    val position: StateFlow<Int?> get() = NO_POSITION
 
     /** Taps on the page, already classified into thirds. Swipes turn pages inside the engine. */
     val taps: Flow<TapZone>

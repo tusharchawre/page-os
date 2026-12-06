@@ -161,7 +161,20 @@ final class ReaderModel {
 
     func goTo(_ l: BookLocation) { engine.goTo(l); panel = nil }
     func goTo(_ a: TextAnchor) { engine.goTo(a); panel = nil }
-    func scrub(to p: Double) { engine.goToProgression(p) }
+    /// Where the scrubber was let go, until the page there arrives: the knob stays put instead of
+    /// springing back to the old page while the new one loads.
+    private(set) var pendingProgress: Double?
+    private var pendingTask: Task<Void, Never>?
+
+    func scrub(to p: Double) {
+        pendingProgress = p
+        engine.goToProgression(p)
+        pendingTask?.cancel()
+        pendingTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { pendingProgress = nil }
+        }
+    }
 
     func backToLibrary() {
         openLibrary?()
@@ -245,6 +258,11 @@ enum ReaderSpeed {
 
 extension ReaderModel: ReaderEngineDelegate {
     func engine(didMoveTo loc: BookLocation, position: Int?, jump: Bool) {
+        // The scrub has landed when a location near its target arrives (not an in-between one).
+        if let p = pendingProgress, let t = loc.totalProgression, abs(t - p) < 0.03 {
+            pendingProgress = nil
+            pendingTask?.cancel()
+        }
         location = loc
         positionsLeft = engine.positionsLeftInChapter
         chapterSpan = engine.positionSpan

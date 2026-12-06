@@ -9,6 +9,7 @@ struct ReaderView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(LibraryModel.self) private var library
     @Environment(\.scenePhase) private var scenePhase
+    @State private var scrubTarget: Double?
 
     init(bookId: String) {
         self.bookId = bookId
@@ -24,9 +25,15 @@ struct ReaderView: View {
             case .loading: ProgressView().tint(theme.quiet)
             case .failed: Text("This book can't be opened").font(.geist(14)).foregroundStyle(theme.quiet)
             case .ready:
-                EngineHost(engine: model.engine).ignoresSafeArea()
-                footer
+                VStack(spacing: 0) {
+                    // The window's traffic lights sit here (the phone's status bar).
+                    Color.clear.frame(height: 28)
+                    EngineHost(engine: model.engine)
+                    footer
+                }
+                .ignoresSafeArea()
                 chrome
+                sheet
                 if let p = model.pinchPercent { pill("Text \(p)%") }
             }
         }
@@ -43,22 +50,27 @@ struct ReaderView: View {
         .onDisappear { model.close() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in model.close() }
         .animation(.easeOut(duration: 0.18), value: model.chromeVisible)
+        .animation(.easeOut(duration: 0.22), value: model.panel)
     }
 
-    // MARK: Footer (always)
+    // MARK: Footer (always): time left in the chapter, % of the book (ReaderScreen.kt Footer)
 
     private var footer: some View {
-        VStack {
-            Spacer()
-            Text(joinDot(model.chapterTitle, model.percent))
-                .font(.geist(11)).foregroundStyle(theme.quiet).lineLimit(1)
-                .padding(.horizontal, 24).padding(.bottom, 14)
-                .opacity(model.chromeVisible ? 0 : 1)
+        let style = theme.fg.opacity(0.45)
+        let left = model.positionsLeft.map { timeLeftLabel(Double($0) * model.minutesPerPage, suffix: " in chapter") } ?? model.chapterTitle
+        return HStack(spacing: 12) {
+            Text(left ?? "").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if let p = model.percent { Text(p) }
         }
+        .font(.geist(11)).foregroundStyle(style)
+        .padding(.horizontal, 24)
+        .frame(height: 28)
         .allowsHitTesting(false)
     }
 
-    // MARK: Chrome
+    // MARK: Chrome: the phone's black bars (ReaderOverlay.kt), whatever the page theme
+
+    private var bar: Chrome { .dark }
 
     @ViewBuilder private var chrome: some View {
         if model.chromeVisible {
@@ -67,73 +79,103 @@ struct ReaderView: View {
                 Spacer()
                 bottomBar
             }
+            .ignoresSafeArea()
             .transition(.opacity)
         }
     }
 
     private var topBar: some View {
-        HStack(spacing: 4) {
-            // Room for the window's traffic lights.
-            Spacer().frame(width: 70)
-            iconButton("chevron.left", "Library (⌘L)") { model.backToLibrary() }
-            VStack(spacing: 1) {
-                Text(model.title).font(.geist(13, 500)).lineLimit(1)
-                if let a = model.author { Text(a).font(.geist(11)).foregroundStyle(theme.quiet).lineLimit(1) }
+        VStack(spacing: 0) {
+            // Under the window's traffic lights, like the phone's status bar.
+            Color.clear.frame(height: 28)
+            HStack(spacing: 0) {
+                chromeButton(Image(systemName: "chevron.left"), "Library (⌘L)") { model.backToLibrary() }
+                VStack(spacing: 0) {
+                    Text(model.title).font(.geist(15, 600)).foregroundStyle(bar.fg).lineLimit(1)
+                    if let a = model.author { Text(a).font(.geist(12)).foregroundStyle(bar.muted).lineLimit(1) }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 8)
+                chromeButton(Image(systemName: model.bookmarked ? "bookmark.fill" : "bookmark"), "Bookmark (⌘D)") { model.toggleBookmark() }
             }
-            .frame(maxWidth: .infinity)
-            iconButton(model.bookmarked ? "bookmark.fill" : "bookmark", "Bookmark (⌘D)") { model.toggleBookmark() }
+            .frame(height: 56)
+            .padding(.horizontal, 6)
         }
-        .foregroundStyle(theme.fg)
-        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
-        .background(theme.bg.opacity(0.97))
-        .overlay(alignment: .bottom) { theme.quiet.opacity(0.25).frame(height: 0.5) }
+        .background(bar.bg)
         .onHover { model.chromeOverChrome = $0 }
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text(joinDot(model.chapterTitle, model.timeLeft)).lineLimit(1)
-                Spacer()
-                Text(model.percent ?? "")
+        let (left, right): (String?, String?) = (scrubTarget ?? model.pendingProgress).map { (chapterAt(model.toc, $0)?.title, percentLabel($0)) }
+            ?? (joinDot(model.chapterTitle, model.timeLeft.map { $0.replacingOccurrences(of: " in chapter", with: "") }), model.percent)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(left ?? "").font(.geist(13)).foregroundStyle(bar.muted).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let right { Text(right).font(.geist(13)).foregroundStyle(bar.fg) }
             }
-            .font(.geist(11)).foregroundStyle(theme.quiet)
-            Scrubber(model: model, theme: theme)
-            HStack {
-                iconButton("list.bullet", "Contents (⌥⌘S)") { model.toggle(.contents) }
-                    .popover(isPresented: panelBinding(.contents), arrowEdge: .bottom) { ContentsPanel(model: model).frame(width: 340, height: 520) }
-                Spacer()
-                iconButton("magnifyingglass", "Search (⌘F)") { model.toggle(.search) }
-                    .popover(isPresented: panelBinding(.search), arrowEdge: .bottom) { SearchPanel(model: model).frame(width: 360, height: 520) }
-                Spacer()
-                textButton("Aa", "Text settings (⌘T)") { model.toggle(.aa) }
-                    .popover(isPresented: panelBinding(.aa), arrowEdge: .bottom) { AaPanel(model: model).frame(width: 320) }
+            .padding(.horizontal, 20)
+            Scrubber(model: model, target: $scrubTarget).padding(.horizontal, 12)
+            HStack(spacing: 0) {
+                toolButton("Contents (⌥⌘S)") { Image(systemName: "list.bullet").font(.system(size: 19, weight: .light)) } action: {
+                    model.contentsTab = .chapters; model.toggle(.contents)
+                }
+                toolButton("Text and display (⌘T)") { Text("Aa").font(.geist(19, 500)) } action: { model.toggle(.aa) }
+                toolButton("Search in book (⌘F)") { Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .light)) } action: { model.toggle(.search) }
+                toolButton("Highlights") { Image(systemName: "pencil.tip").font(.system(size: 19, weight: .light)) } action: {
+                    model.contentsTab = .highlights; model.toggle(.contents)
+                }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .padding(.bottom, 8)
         }
-        .foregroundStyle(theme.fg)
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-        .background(theme.bg.opacity(0.97))
-        .overlay(alignment: .top) { theme.quiet.opacity(0.25).frame(height: 0.5) }
+        .padding(.top, 14)
+        .background(bar.bg)
         .onHover { model.chromeOverChrome = $0 }
     }
 
-    private func panelBinding(_ p: ReaderModel.Panel) -> Binding<Bool> {
-        Binding(get: { model.panel == p }, set: { if !$0, model.panel == p { model.panel = nil } })
+    // MARK: Sheets: the phone's bottom sheets (#161616, 24 pt top corners) over a dimmed page
+
+    @ViewBuilder private var sheet: some View {
+        if let panel = model.panel {
+            GeometryReader { geo in
+                ZStack(alignment: .bottom) {
+                    Color.black.opacity(0.32).ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.panel = nil }
+                    Group {
+                        switch panel {
+                        case .aa: ScrollView { AaPanel(model: model) }.scrollIndicators(.never).frame(maxHeight: geo.size.height * 0.85).fixedSize(horizontal: false, vertical: true)
+                        case .contents: ContentsPanel(model: model).frame(height: geo.size.height * 0.8)
+                        case .search: SearchPanel(model: model).frame(height: geo.size.height * 0.8)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(Chrome.dark.surface, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
+                    .environment(\.colorScheme, .dark)
+                    .scrollContentBackground(.hidden)
+                    .transition(.move(edge: .bottom))
+                }
+            }
+            .ignoresSafeArea()
+            .transition(.opacity)
+        }
     }
 
-    private func iconButton(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+    private func chromeButton(_ icon: Image, _ help: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .light)).frame(width: 34, height: 30).contentShape(Rectangle())
+            icon.font(.system(size: 19, weight: .light)).foregroundStyle(bar.fg).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help)
     }
 
-    private func textButton(_ label: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+    /// One of the four tools, spread evenly like the phone's SpaceAround row.
+    private func toolButton<L: View>(_ help: String, @ViewBuilder label: () -> L, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(.geist(15, 500)).frame(width: 34, height: 30).contentShape(Rectangle())
+            label().foregroundStyle(bar.fg).frame(width: 52, height: 52).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(help)
+        .frame(maxWidth: .infinity)
     }
 
     private func pill(_ s: String) -> some View {
@@ -144,44 +186,37 @@ struct ReaderView: View {
     }
 }
 
-/// Book scrubber with top-level chapter ticks; jumps on release, shows the chapter while dragging.
+/// The phone's scrubber: 2 pt track, fill to the position, 16 pt knob, ticks at top-level
+/// chapters. Dragging previews (the bar's labels show the chapter); the jump happens on release.
 struct Scrubber: View {
     let model: ReaderModel
-    let theme: PageTheme
-    @State private var drag: Double?
+    @Binding var target: Double?
+    private let r: CGFloat = 8
 
     var body: some View {
-        let value = drag ?? model.location?.totalProgression ?? 0
         GeometryReader { geo in
-            let w = geo.size.width
+            let w = geo.size.width - 2 * r
+            let shown = min(max(target ?? model.pendingProgress ?? model.location?.totalProgression ?? 0, 0), 1)
             ZStack(alignment: .leading) {
-                Capsule().fill(theme.quiet.opacity(0.3)).frame(height: 2)
-                Capsule().fill(theme.fg).frame(width: max(0, w * value), height: 2)
+                Rectangle().fill(Color(hex: 0x2A2A2A)).frame(width: w, height: 2).offset(x: r)
+                Rectangle().fill(Chrome.dark.fg).frame(width: w * shown, height: 2).offset(x: r)
                 ForEach(model.toc.filter { $0.depth == 0 }) { item in
-                    if let p = item.totalProgression, p > 0.001 {
-                        Rectangle().fill(theme.quiet.opacity(0.7)).frame(width: 1, height: 6).offset(x: w * p)
+                    if let p = item.totalProgression {
+                        Capsule().fill(Chrome.dark.muted.opacity(0.6)).frame(width: 1, height: 6).offset(x: r + w * p - 0.5)
                     }
                 }
-                Circle().fill(theme.fg).frame(width: 10, height: 10).offset(x: w * value - 5)
+                Circle().fill(Chrome.dark.fg).frame(width: 2 * r, height: 2 * r).offset(x: w * shown)
             }
-            .frame(height: 16)
+            .frame(width: geo.size.width, height: 36)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { drag = min(max($0.location.x / w, 0), 1) }
+                .onChanged { target = min(max(($0.location.x - r) / w, 0), 1) }
                 .onEnded { _ in
-                    if let d = drag { model.scrub(to: d) }
-                    drag = nil
+                    if let t = target { model.scrub(to: t) }
+                    target = nil
                 })
-            .overlay(alignment: .top) {
-                if let d = drag, let ch = chapterAt(model.toc, d) {
-                    Text(joinDot(ch.title, percentLabel(d))).font(.geist(11)).foregroundStyle(theme.fg)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(theme.bg, in: RoundedRectangle(cornerRadius: 6))
-                        .offset(y: -28)
-                }
-            }
         }
-        .frame(height: 16)
+        .frame(height: 36)
     }
 }
 

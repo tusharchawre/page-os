@@ -4,76 +4,192 @@ import UIKit
 // Popovers and sheets over the reader: Aa, Contents (chapters / bookmarks / highlights),
 // Search, and the highlight editor. They use the app chrome colours, not the page theme.
 
+/// The phone's Display sheet (ui/reader/aa/AaSheet.kt), always dark chrome: font, size, line
+/// spacing and margins, justify, page theme. (No brightness on a Mac; "Two pages" is Mac-only.)
 struct AaPanel: View {
     let model: ReaderModel
-    @Environment(\.colorScheme) private var scheme
-    private var c: Chrome { .of(scheme) }
+    private let c = Chrome.dark
     private var p: ReaderPrefs { model.prefs }
+    /// The size slider shows a local value while dragging; it's written once on release (re-pagination).
+    @State private var dragScale: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            section("THEME") {
-                HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 20) {
+            header
+            group("Font") {
+                segmented(ReaderFont.allCases, selected: p.font, height: 40) { f, col in
+                    Text(f.label).font(.custom(fontName(f), size: 15)).foregroundStyle(col).lineLimit(1)
+                } pick: { f in model.updatePrefs { $0.font = f } }
+            }
+            size
+            HStack(alignment: .top, spacing: 12) {
+                group("Line spacing") {
+                    segmented(LineSpacing.allCases, selected: p.lineSpacing, height: 36) { v, col in
+                        Text(String(v.value)).font(.geist(13)).foregroundStyle(col)
+                    } pick: { v in model.updatePrefs { $0.lineSpacing = v } }
+                }
+                group("Margins") {
+                    segmented(PageMargins.allCases, selected: p.margins, height: 36) { v, col in
+                        Text(v.label).font(.geist(13)).foregroundStyle(col)
+                    } pick: { v in model.updatePrefs { $0.margins = v } }
+                }
+            }
+            switchRow("Justify", on: p.justify) { v in model.updatePrefs { $0.justify = v } }
+            switchRow("Two pages", on: p.twoPages) { v in model.updatePrefs { $0.twoPages = v } }
+            group("Page") {
+                HStack {
                     ForEach(PageTheme.allCases) { t in
-                        Button { model.updatePrefs { $0.theme = t } } label: {
-                            Text("Aa").font(.custom("Literata", size: 15)).foregroundStyle(t.fg)
-                                .frame(maxWidth: .infinity, minHeight: 38)
-                                .background(t.bg, in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(p.theme == t ? c.fg : c.line, lineWidth: p.theme == t ? 2 : 1))
-                        }
-                        .buttonStyle(.plain).help(t.rawValue)
+                        Spacer(minLength: 0)
+                        swatch(t)
+                        Spacer(minLength: 0)
                     }
                 }
             }
-            section("SIZE  \(ReaderPrefs.sizePercentLabel(p.fontScale))") {
-                HStack(spacing: 12) {
-                    Button { model.stepFont(-0.1) } label: { Text("A").font(.geist(13)) }.buttonStyle(.plain)
-                    Slider(value: Binding(get: { p.fontScale }, set: { v in model.updatePrefs { $0.fontScale = v } }),
-                           in: ReaderPrefs.minFontScale ... ReaderPrefs.maxFontScale, step: 0.05)
-                    Button { model.stepFont(0.1) } label: { Text("A").font(.geist(19)) }.buttonStyle(.plain)
-                }
-            }
-            section("FONT") {
-                segmented(ReaderFont.allCases, selected: p.font, label: { Text($0.label).font(.custom(fontName($0), size: 13)) }) { f in model.updatePrefs { $0.font = f } }
-            }
-            HStack(alignment: .top, spacing: 16) {
-                section("LINE SPACING") {
-                    segmented(LineSpacing.allCases, selected: p.lineSpacing, label: { Text(String($0.value)).font(.geist(12)) }) { v in model.updatePrefs { $0.lineSpacing = v } }
-                }
-                section("MARGINS") {
-                    segmented(PageMargins.allCases, selected: p.margins, label: { Text($0.label).font(.geist(12)) }) { v in model.updatePrefs { $0.margins = v } }
-                }
-            }
-            Toggle("Justify text", isOn: Binding(get: { p.justify }, set: { v in model.updatePrefs { $0.justify = v } }))
-            Toggle("Two pages", isOn: Binding(get: { p.twoPages }, set: { v in model.updatePrefs { $0.twoPages = v } }))
         }
-        .font(.geist(13))
-        .tint(c.fg)
-        .padding(18)
+        .foregroundStyle(c.fg)
+        .padding(.horizontal, 20).padding(.bottom, 28)
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: 2).fill(Color(hex: 0x3A3A3A)).frame(width: 36, height: 4).padding(.top, 8)
+            HStack {
+                Text("Display").font(.geist(17, 600))
+                Spacer()
+                Button { model.panel = nil } label: {
+                    Text("Done").font(.geist(15, 500)).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction)
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private var size: some View {
+        let shown = dragScale ?? p.fontScale
+        let step = { (d: Double) in
+            dragScale = nil
+            let next = ReaderPrefs.snapScale(p.fontScale + d)
+            if next != p.fontScale { model.updatePrefs { $0.fontScale = next } }
+        }
+        return group("Size", trailing: Text(ReaderPrefs.sizePercentLabel(shown)).font(.geist(13)).foregroundStyle(c.fg)) {
+            HStack(spacing: 0) {
+                sizeButton(14, enabled: p.fontScale > ReaderPrefs.minFontScale) { step(-0.1) }
+                ThinSlider(value: shown, range: ReaderPrefs.minFontScale ... ReaderPrefs.maxFontScale) { v in
+                    dragScale = ReaderPrefs.snapScale(v)
+                } onEnd: {
+                    if let d = dragScale { if d != p.fontScale { model.updatePrefs { $0.fontScale = d } } else { dragScale = nil } }
+                }
+                .padding(.horizontal, 8)
+                sizeButton(21, enabled: p.fontScale < ReaderPrefs.maxFontScale) { step(0.1) }
+            }
+        }
+        .onChange(of: p.fontScale) { dragScale = nil }
+    }
+
+    private func sizeButton(_ pt: CGFloat, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("A").font(.geist(pt)).foregroundStyle(enabled ? c.fg : c.muted).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!enabled)
+    }
+
+    /// Material-style switch in the phone's colours: on = fg track, bg thumb; off = line track, fg thumb.
+    private func switchRow(_ title: String, on: Bool, _ set: @escaping (Bool) -> Void) -> some View {
+        Button { set(!on) } label: {
+            HStack {
+                Text(title).font(.geist(15))
+                Spacer()
+                ZStack(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(on ? c.fg : c.line).frame(width: 52, height: 32)
+                    Circle().fill(on ? c.bg : c.fg).frame(width: on ? 24 : 16, height: on ? 24 : 16).padding(.horizontal, on ? 4 : 8)
+                }
+                .animation(.easeOut(duration: 0.15), value: on)
+            }
+            .frame(height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 44 pt page-colour circle with a 1 pt line ring; the selected one gets a 3 pt fg ring outside.
+    private func swatch(_ t: PageTheme) -> some View {
+        Button { model.updatePrefs { $0.theme = t } } label: {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().fill(t.bg).frame(width: 44, height: 44)
+                    Circle().stroke(c.line, lineWidth: 1).frame(width: 43, height: 43)
+                    if p.theme == t { Circle().stroke(c.fg, lineWidth: 3).frame(width: 51, height: 51) }
+                }
+                .frame(width: 54, height: 54)
+                Text(t.rawValue).font(.geist(12)).foregroundStyle(p.theme == t ? c.fg : c.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func fontName(_ f: ReaderFont) -> String { f == .literata ? "Literata" : (f == .sourceSerif ? "Source Serif 4" : "Atkinson Hyperlegible") }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func group<Content: View>(_ title: String, trailing: Text? = nil, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.geist(10, 500)).tracking(1.2).foregroundStyle(c.muted)
+            HStack {
+                Text(title).font(.geist(13)).foregroundStyle(c.muted)
+                Spacer()
+                if let trailing { trailing }
+            }
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func segmented<T: Hashable, L: View>(_ items: [T], selected: T, label: @escaping (T) -> L, pick: @escaping (T) -> Void) -> some View {
+    /// The phone's segmented control: #0A0A0A container (3 pt padding, 12 pt corners), the selected
+    /// segment #2E2E2E (9 pt corners).
+    private func segmented<T: Hashable, L: View>(_ items: [T], selected: T, height: CGFloat, @ViewBuilder label: @escaping (T, Color) -> L, pick: @escaping (T) -> Void) -> some View {
         HStack(spacing: 0) {
             ForEach(items, id: \.self) { item in
                 Button { pick(item) } label: {
-                    label(item).frame(maxWidth: .infinity, minHeight: 30)
-                        .background(item == selected ? c.selected : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    label(item, item == selected ? c.fg : c.muted)
+                        .frame(maxWidth: .infinity).frame(height: height - 6)
+                        .background(item == selected ? c.selected : Color.clear, in: RoundedRectangle(cornerRadius: 9))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(2)
-        .background(c.surface, in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 3)
+        .frame(height: height)
+        .background(c.bg, in: RoundedRectangle(cornerRadius: 12))
+        .frame(height: max(height, 44))
+    }
+}
+
+/// The phone's thin slider: 2 pt #333333 track, fg fill, 16 pt fg knob.
+struct ThinSlider: View {
+    let value: Double
+    let range: ClosedRange<Double>
+    let onChange: (Double) -> Void
+    var onEnd: () -> Void = {}
+
+    var body: some View {
+        GeometryReader { geo in
+            let r: CGFloat = 8
+            let w = geo.size.width - 2 * r
+            let f = CGFloat((min(max(value, range.lowerBound), range.upperBound) - range.lowerBound) / (range.upperBound - range.lowerBound))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Chrome.dark.line).frame(width: w, height: 2).offset(x: r)
+                Capsule().fill(Chrome.dark.fg).frame(width: w * f, height: 2).offset(x: r)
+                Circle().fill(Chrome.dark.fg).frame(width: 2 * r, height: 2 * r).offset(x: w * f)
+            }
+            .frame(width: geo.size.width, height: 44)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    let t = Double(min(max((g.location.x - r) / w, 0), 1))
+                    onChange(range.lowerBound + t * (range.upperBound - range.lowerBound))
+                }
+                .onEnded { _ in onEnd() })
+        }
+        .frame(height: 44)
     }
 }
 

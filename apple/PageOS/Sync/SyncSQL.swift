@@ -28,8 +28,10 @@ enum SyncSQL {
     """
 
     private static func stamp(_ t: String) -> [String] {
-        ["CREATE TRIGGER IF NOT EXISTS sync_\(t)_ins AFTER INSERT ON \(t) WHEN \(local) BEGIN UPDATE \(t) SET updatedAt = \(now) WHERE rowid = NEW.rowid; END",
-         "CREATE TRIGGER IF NOT EXISTS sync_\(t)_upd AFTER UPDATE ON \(t) WHEN \(local) BEGIN UPDATE \(t) SET updatedAt = \(now) WHERE rowid = NEW.rowid; END"]
+        // Safe with recursive triggers on (as on Android): runs only while the time hasn't moved
+        // forward, and always moves it forward, so it stops after one round.
+        ["CREATE TRIGGER IF NOT EXISTS sync_\(t)_ins AFTER INSERT ON \(t) WHEN \(local) BEGIN UPDATE \(t) SET updatedAt = max(\(now), NEW.updatedAt + 1) WHERE rowid = NEW.rowid; END",
+         "CREATE TRIGGER IF NOT EXISTS sync_\(t)_upd AFTER UPDATE ON \(t) WHEN \(local) AND NEW.updatedAt <= OLD.updatedAt BEGIN UPDATE \(t) SET updatedAt = max(\(now), OLD.updatedAt + 1) WHERE rowid = NEW.rowid; END"]
     }
 
     private static func tombstone(_ table: String, _ kind: String) -> String {
@@ -37,7 +39,7 @@ enum SyncSQL {
     }
 
     static let triggers: [String] = stamp("books") + stamp("bookmarks") + stamp("highlights") + [
-        "CREATE TRIGGER IF NOT EXISTS sync_sessions_ins AFTER INSERT ON reading_sessions WHEN \(local) BEGIN UPDATE reading_sessions SET updatedAt = \(now) WHERE rowid = NEW.rowid; END",
+        "CREATE TRIGGER IF NOT EXISTS sync_sessions_ins AFTER INSERT ON reading_sessions WHEN \(local) BEGIN UPDATE reading_sessions SET updatedAt = max(\(now), NEW.updatedAt + 1) WHERE rowid = NEW.rowid; END",
         // Importing a book again after deleting it brings it back everywhere.
         "CREATE TRIGGER IF NOT EXISTS sync_books_revive AFTER INSERT ON books WHEN \(local) BEGIN DELETE FROM sync_tombstones WHERE kind = 'book' AND key = NEW.fileHash; END",
         "CREATE TRIGGER IF NOT EXISTS sync_books_del AFTER DELETE ON books WHEN \(local) BEGIN INSERT OR REPLACE INTO sync_tombstones (kind, key, bookHash, at) VALUES ('book', OLD.fileHash, OLD.fileHash, \(now)); END",
@@ -49,6 +51,10 @@ enum SyncSQL {
     static func ensure(_ db: Database) throws {
         try db.execute(sql: "INSERT OR IGNORE INTO sync_flag (id, applying) VALUES (0, 0)")
         try db.execute(sql: "UPDATE sync_flag SET applying = 0")
+        for t in ["books", "bookmarks", "highlights"] {
+            try db.execute(sql: "DROP TRIGGER IF EXISTS sync_\(t)_ins; DROP TRIGGER IF EXISTS sync_\(t)_upd")
+        }
+        try db.execute(sql: "DROP TRIGGER IF EXISTS sync_sessions_ins")
         for t in triggers { try db.execute(sql: t) }
     }
 }

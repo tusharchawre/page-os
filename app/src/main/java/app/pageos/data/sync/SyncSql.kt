@@ -13,16 +13,25 @@ object SyncSql {
     private const val NOW = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)"
     private const val LOCAL = "(SELECT applying FROM sync_flag) = 0"
 
+    /**
+     * Android's SQLite has recursive triggers on, so the stamp's own UPDATE fires the update
+     * trigger again: it only runs while the time hasn't moved forward, and always moves it
+     * forward (at least +1), so it stops after one round.
+     */
     private fun stamp(table: String) = listOf(
         "CREATE TRIGGER IF NOT EXISTS sync_${table}_ins AFTER INSERT ON $table WHEN $LOCAL " +
-            "BEGIN UPDATE $table SET updatedAt = $NOW WHERE rowid = NEW.rowid; END",
-        "CREATE TRIGGER IF NOT EXISTS sync_${table}_upd AFTER UPDATE ON $table WHEN $LOCAL " +
-            "BEGIN UPDATE $table SET updatedAt = $NOW WHERE rowid = NEW.rowid; END",
+            "BEGIN UPDATE $table SET updatedAt = max($NOW, NEW.updatedAt + 1) WHERE rowid = NEW.rowid; END",
+        "CREATE TRIGGER IF NOT EXISTS sync_${table}_upd AFTER UPDATE ON $table WHEN $LOCAL AND NEW.updatedAt <= OLD.updatedAt " +
+            "BEGIN UPDATE $table SET updatedAt = max($NOW, OLD.updatedAt + 1) WHERE rowid = NEW.rowid; END",
     )
+
+    /** Triggers whose text changed since they first shipped: dropped and made again on open. */
+    private val REPLACED = listOf("books", "bookmarks", "highlights").flatMap { listOf("sync_${it}_ins", "sync_${it}_upd") } +
+        "sync_sessions_ins"
 
     val TRIGGERS: List<String> = stamp("books") + stamp("bookmarks") + stamp("highlights") + listOf(
         "CREATE TRIGGER IF NOT EXISTS sync_sessions_ins AFTER INSERT ON reading_sessions WHEN $LOCAL " +
-            "BEGIN UPDATE reading_sessions SET updatedAt = $NOW WHERE rowid = NEW.rowid; END",
+            "BEGIN UPDATE reading_sessions SET updatedAt = max($NOW, NEW.updatedAt + 1) WHERE rowid = NEW.rowid; END",
         // Importing a book again after deleting it brings it back everywhere.
         "CREATE TRIGGER IF NOT EXISTS sync_books_revive AFTER INSERT ON books WHEN $LOCAL " +
             "BEGIN DELETE FROM sync_tombstones WHERE kind = 'book' AND `key` = NEW.fileHash; END",
@@ -42,6 +51,7 @@ object SyncSql {
         db.execSQL("INSERT OR IGNORE INTO sync_flag (id, applying) VALUES (0, 0)")
         // A crash mid-apply can't leave the triggers switched off.
         db.execSQL("UPDATE sync_flag SET applying = 0")
+        REPLACED.forEach { db.execSQL("DROP TRIGGER IF EXISTS $it") }
         TRIGGERS.forEach(db::execSQL)
     }
 

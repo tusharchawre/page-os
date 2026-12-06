@@ -116,7 +116,7 @@ final class ReaderModel {
 
     /// Window focus: sessions time only active reading.
     func setActive(_ active: Bool) {
-        if active { tracker.start(nowMs()) } else { endSession(); flush() }
+        if active { tracker.start(nowMs()) } else { endSession(); flush(); SyncClient.shared.soon() }
     }
 
     func close() {
@@ -125,6 +125,7 @@ final class ReaderModel {
         observers.forEach { $0.cancel() }
         searchTask?.cancel()
         engine.close()
+        SyncClient.shared.soon()
     }
 
     private func endSession() {

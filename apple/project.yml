@@ -50,6 +50,9 @@ targets:
           - atkinson-hyperlegible-regular.ttf
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
+        # Sync talks to Focus Protocol's server on 127.0.0.1 over plain HTTP.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: EPUB book
             CFBundleTypeRole: Viewer

@@ -15,14 +15,14 @@ enum Storage {
     static var covers: URL { root.appendingPathComponent("covers", isDirectory: true) }
 }
 
-/// SQLite via GRDB. Schema v1 matches Android Room v1 column for column (plus positionsRead, which
-/// Android gets in its v2 for sync). Foreign keys cascade on book delete, like Room.
+/// SQLite via GRDB. The schema matches Android's Room v2 column for column (v2: sync). Foreign keys cascade on book delete, like Room.
 final class AppDatabase: Sendable {
     let writer: any DatabaseWriter
 
     init(_ writer: any DatabaseWriter) throws {
         self.writer = writer
         try Self.migrator.migrate(writer)
+        try writer.write { try SyncSQL.ensure($0) }
     }
 
     static let shared: AppDatabase = {
@@ -56,6 +56,7 @@ final class AppDatabase: Sendable {
             CREATE INDEX index_reading_sessions_bookId ON reading_sessions (bookId);
             """)
         }
+        m.registerMigration("v2-sync") { db in try db.execute(sql: SyncSQL.migrationV2) }
         return m
     }
 }

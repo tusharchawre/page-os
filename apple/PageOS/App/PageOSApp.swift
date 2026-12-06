@@ -9,6 +9,11 @@ extension UTType {
 struct PageOSApp: App {
     @State private var library = LibraryModel()
 
+    init() {
+        // Library sync with Focus Protocol on this Mac (and through it, the phone).
+        Task { await SyncClient.shared.start() }
+    }
+
     var body: some Scene {
         WindowGroup("PageOS", id: "library") {
             LibraryView()

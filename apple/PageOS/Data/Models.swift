@@ -22,6 +22,8 @@ struct Book: Codable, Sendable, Identifiable, Hashable, FetchableRecord, Persist
     var lastLocator: String?
     var status: ReadingStatus = .UNREAD
     var language: String?
+    /// When this row last changed on any device (ms); stamped by triggers (Sync/SyncSQL.swift).
+    var updatedAt: Int64 = 0
 }
 
 struct Bookmark: Codable, Sendable, Identifiable, Hashable, FetchableRecord, MutablePersistableRecord {
@@ -31,6 +33,9 @@ struct Bookmark: Codable, Sendable, Identifiable, Hashable, FetchableRecord, Mut
     var locator: String
     var chapterTitle: String?
     var createdAt: Int64
+    /// Same row on every device (sync).
+    var uid = UUID().uuidString.lowercased()
+    var updatedAt: Int64 = 0
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 
@@ -45,6 +50,8 @@ struct Highlight: Codable, Sendable, Identifiable, Hashable, FetchableRecord, Mu
     var color: Int32
     var note: String?
     var createdAt: Int64
+    var uid = UUID().uuidString.lowercased()
+    var updatedAt: Int64 = 0
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
 

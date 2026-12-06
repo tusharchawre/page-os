@@ -159,3 +159,14 @@ PageOS rides **Focus Protocol's (FP) existing phone↔Mac pairing** (`focus-prot
 - **Not in PageOS:** no FP goal display inside PageOS.
 
 Order of work: (1) Mac spike → Mac milestones; (2) PageOS Android: Room v2 (`uid`, `positionsRead`, change log) + exported provider; (3) FP: migration + provider bridge in its Kotlin module + habit picker; (4) FP Mac server loopback API + file transfer; (5) PageOS Mac sync client.
+
+### 9.1 As built (2026-12-07)
+
+- **PageOS (both apps):** schema v2 adds `uid` + `updatedAt` to rows, `positionsRead` to sessions, `sync_tombstones` and `sync_flag`. SQLite triggers stamp every local change and leave a tombstone on delete; while sync applies the other device's rows `sync_flag.applying = 1` and the rows keep their own times (Android `data/sync/SyncSql.kt`, Mac `Sync/SyncSQL.swift`). Apply is newer-wins per row; a new book is imported from its file first; rows of a book whose file hasn't arrived are reported `missing` and come again next time.
+- **Wire JSON:** camelCase rows, same on Android (`SyncPayload.kt`), Mac (`SyncStore.swift`) and FP (`src/sync/reading.ts`).
+- **Android:** `SyncProvider` (authority `<appId>.sync`, exported) answers only Focus Protocol (`com.tushar.focusprotocol`); its signing key is pinned on first call. `changes?since=` (read), `call("apply")`, `book/<hash>` (read), `incoming/<hash>` (write).
+- **FP (branch `pageos-sync`):** schema v22 `reading_book/bookmark/highlight/session`, synced, change time = the row's `updated_at` (so the newer edit wins whichever reaches FP last). New sessions add `positions_read` to the habit in setting `pageosHabitId` (Settings › PageOS) as one `habit_log` row, `source 'auto'`. Phone: `PageosBridge.kt` + `src/sync/pageos.ts` run around each Mac sync (also without a Mac). Mac server: `/api/reading/{push,pull,files,file}` on the loopback, `/sync/reading/{files,file}` on the Wi-Fi; book files in `<FP data>/books/<sha256>.epub`.
+- **Mac:** `SyncClient` polls FP every 20 s (and shortly after reading stops); `PAGEOS_FP_URL` points it at a test server.
+- **Verified:** FP tests (82, incl. phone⇄Mac with PageOS rows and files), Android unit tests, Mac tests (17), and a live run of PageOS for Mac against FP's new server (push, files, pull of a phone book + highlight + session, pages to the habit on the right day).
+- **Not yet:** the phone side runs only while FP is open (no background sync); FP needs a new APK (native module) and the Mac app update together (sync refuses mismatched schemas).
+

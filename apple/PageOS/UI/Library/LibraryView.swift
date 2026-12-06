@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+/// The phone's Library screen (ui/library/LibraryScreen.kt), copied: same sizes (dp = pt), type and
+/// colours, in a phone-shaped window with no title bar.
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -9,25 +11,28 @@ struct LibraryView: View {
     @State private var details: Book?
     @State private var confirmDelete: Book?
     @State private var dropTargeted = false
+    @State private var searching = false
+    @FocusState private var searchFocused: Bool
 
     private var c: Chrome { .of(scheme) }
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
-        } detail: {
-            shelf
-                .searchable(text: $model.search, prompt: "Search titles and authors")
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { model.showImporter = true } label: { Image(systemName: "plus") }
-                            .help("Add EPUBs (⌘O)")
-                    }
+        ZStack(alignment: .bottom) {
+            c.bg.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if model.books.isEmpty {
+                    empty
+                } else {
+                    shelf
                 }
+            }
+            .padding(.horizontal, 20)
+            // Below the window's traffic lights (the title bar is hidden).
+            .padding(.top, 34)
+            toast
         }
-        .tint(c.fg)
         .fileImporter(isPresented: $model.showImporter, allowedContentTypes: [.epub], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { model.importFiles(urls) }
         }
@@ -37,7 +42,6 @@ struct LibraryView: View {
             return !epubs.isEmpty
         } isTargeted: { dropTargeted = $0 }
         .onOpenURL { url in model.importFiles([url]) { open($0) } } // Finder "Open With PageOS"
-        .overlay(alignment: .bottom) { toast }
         .overlay { if dropTargeted { RoundedRectangle(cornerRadius: 12).stroke(c.muted, style: StrokeStyle(lineWidth: 2, dash: [6])).padding(8).allowsHitTesting(false) } }
         .sheet(item: $details) { BookDetails(book: $0) }
         .confirmationDialog("Delete this book?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), presenting: confirmDelete) { b in
@@ -47,87 +51,151 @@ struct LibraryView: View {
 
     private func open(_ id: String) { openWindow(id: "reader", value: id) }
 
-    // MARK: Sidebar
+    // MARK: Header: "Library", search, +
 
-    private var sidebar: some View {
+    private var header: some View {
         @Bindable var model = model
-        return List {
-            Section("Shelf") {
-                ForEach(ShelfFilter.allCases) { f in
-                    Button { model.filter = f } label: {
-                        HStack {
-                            Text(f.rawValue).font(.geist(14, model.filter == f ? 500 : 400))
-                            Spacer()
-                            Text("\(model.count(f))").font(.geist(12)).foregroundStyle(c.muted)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .listRowBackground(model.filter == f ? c.selected : Color.clear)
+        return HStack(spacing: 0) {
+            if searching {
+                TextField("Search titles and authors", text: $model.search)
+                    .textFieldStyle(.plain)
+                    .font(.geist(17))
+                    .foregroundStyle(c.fg)
+                    .focused($searchFocused)
+                    .onKeyPress(.escape) { closeSearch(); return .handled }
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                iconButton("xmark", "Close search") { closeSearch() }
+            } else {
+                Text("Library").font(.geist(28, 600)).tracking(-0.6).foregroundStyle(c.fg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                iconButton("magnifyingglass", "Search (⌘F)") {
+                    searching = true
+                    searchFocused = true
                 }
-            }
-            Section("Sort") {
-                Picker("Sort", selection: $model.sort) {
-                    ForEach(ShelfSort.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                .keyboardShortcut("f", modifiers: .command)
+                iconButton("plus", "Add EPUBs (⌘O)") { model.showImporter = true }
             }
         }
-        .navigationTitle("PageOS")
+        .offset(x: 10)
     }
 
-    // MARK: Shelf
+    private func closeSearch() {
+        model.search = ""
+        searching = false
+    }
+
+    private func iconButton(_ symbol: String, _ help: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .light)).foregroundStyle(c.fg)
+                .frame(width: 48, height: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(help)
+    }
+
+    // MARK: Shelf: continue reading, controls, 3-column grid
 
     private var shelf: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if let hero = model.hero { continueReading(hero) }
-                if model.books.isEmpty {
-                    empty
-                } else if model.shelf.isEmpty {
-                    Text("Nothing here").font(.geist(14)).foregroundStyle(c.muted).frame(maxWidth: .infinity).padding(.top, 80)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 24, alignment: .top)], alignment: .leading, spacing: 28) {
-                        ForEach(model.shelf) { book in
-                            Button { open(book.id) } label: { cell(book) }
-                                .buttonStyle(.plain)
-                                .contextMenu { menu(book) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 3), alignment: .leading, spacing: 20) {
+                if let hero = model.hero {
+                    Section { EmptyView() } header: { continueReading(hero) }
+                }
+                Section {
+                    ForEach(model.shelf) { book in
+                        Button { open(book.id) } label: { cell(book) }
+                            .buttonStyle(.plain)
+                            .contextMenu { menu(book) }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 20) {
+                        controls
+                        if model.shelf.isEmpty {
+                            Text(model.search.isEmpty ? "No \(model.filter.rawValue.lowercased()) books" : "No books match “\(model.search)”")
+                                .font(.geist(14)).foregroundStyle(c.muted)
                         }
                     }
                 }
             }
-            .padding(24)
+            .padding(.top, 22).padding(.bottom, 24)
         }
-        .background(c.bg)
-    }
-
-    private func cell(_ b: Book) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CoverView(book: b).aspectRatio(2 / 3, contentMode: .fit)
-            Text(b.title).font(.geist(13, 500)).foregroundStyle(c.fg).lineLimit(2)
-            Text(shelfLabel(b)).font(.geist(12)).foregroundStyle(c.muted)
-        }
-        .contentShape(Rectangle())
+        .scrollIndicators(.never)
     }
 
     private func continueReading(_ b: Book) -> some View {
         Button { open(b.id) } label: {
-            HStack(alignment: .center, spacing: 18) {
-                CoverView(book: b).frame(width: 84, height: 126)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("CONTINUE READING").font(.geist(11, 500)).tracking(1.2).foregroundStyle(c.muted)
-                    Text(b.title).font(.geist(20, 500)).foregroundStyle(c.fg).lineLimit(2)
-                    if let a = b.author { Text(a).font(.geist(13)).foregroundStyle(c.muted) }
-                    ProgressView(value: b.progress).tint(c.fg).frame(maxWidth: 260).padding(.top, 6)
-                    Text(shelfLabel(b)).font(.geist(12)).foregroundStyle(c.muted)
+            HStack(alignment: .top, spacing: 16) {
+                CoverView(book: b).frame(width: 88, height: 132)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Continue reading").font(.geist(13)).foregroundStyle(c.muted)
+                    Text(b.title).font(.geist(19, 600)).tracking(-0.3).foregroundStyle(c.fg).lineLimit(2)
+                        .padding(.top, 6)
+                    if let a = b.author {
+                        Text(a).font(.geist(14)).foregroundStyle(c.muted).lineLimit(1).padding(.top, 2)
+                    }
+                    Spacer(minLength: 0)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(c.track)
+                            Rectangle().fill(c.fg).frame(width: geo.size.width * min(max(b.progress, 0), 1))
+                        }
+                    }
+                    .frame(height: 2)
+                    Text("\(Int((min(max(b.progress, 0), 1) * 100).rounded(.down)))%").font(.geist(13)).foregroundStyle(c.muted)
+                        .padding(.top, 8)
                 }
-                Spacer()
+                .frame(height: 132)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .contextMenu { menu(b) }
+    }
+
+    /// Filters on the left, the sort menu on the right; muted text, the selected one in fg.
+    private var controls: some View {
+        @Bindable var model = model
+        return HStack(spacing: 0) {
+            ForEach(ShelfFilter.allCases) { f in
+                Button { model.filter = f } label: {
+                    Text(f.rawValue).font(.geist(13, 500)).foregroundStyle(f == model.filter ? c.fg : c.muted)
+                        .padding(.trailing, 12)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
+            Menu {
+                ForEach(ShelfSort.allCases) { s in
+                    Button { model.sort = s } label: {
+                        if s == model.sort { Label(s.rawValue, systemImage: "checkmark") } else { Text(s.rawValue) }
+                    }
+                }
+            } label: {
+                HStack(spacing: 2) {
+                    Text(model.sort.rawValue).font(.geist(13, 500))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .regular))
+                }
+                .foregroundStyle(c.muted)
+                .frame(minHeight: 44)
+                .padding(.leading, 8)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+        }
+    }
+
+    private func cell(_ b: Book) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CoverView(book: b).aspectRatio(2 / 3, contentMode: .fit)
+            Text(b.title).font(.geist(13, 500)).foregroundStyle(c.fg).lineLimit(1).padding(.top, 8)
+            Text(shelfLabel(b)).font(.geist(12)).foregroundStyle(c.muted)
+        }
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private func menu(_ b: Book) -> some View {
@@ -144,33 +212,39 @@ struct LibraryView: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 10) {
-            Text("Your shelf is empty").font(.geist(18, 500)).foregroundStyle(c.fg)
-            Text("Drop EPUB files here, or press ⌘O").font(.geist(13)).foregroundStyle(c.muted)
-            Button("Add EPUBs…") { model.showImporter = true }.padding(.top, 6)
+        VStack(spacing: 6) {
+            Text("Your shelf is empty").font(.geist(17, 600)).foregroundStyle(c.fg)
+            Text("Click + or drop an EPUB here").font(.geist(14)).foregroundStyle(c.muted).multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity).padding(.top, 120)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// The phone's snackbar: surface, 1 pt line, 8 pt corners, an Open action after an import.
     @ViewBuilder private var toast: some View {
         if let t = model.toast {
-            HStack(spacing: 14) {
-                Text(t.text).font(.geist(13)).lineLimit(1)
+            HStack(spacing: 0) {
+                Text(t.text).font(.geist(14)).foregroundStyle(c.fg).lineLimit(2)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if let id = t.bookId {
-                    Button("Open") { model.toast = nil; open(id) }.font(.geist(13, 600)).buttonStyle(.plain)
+                    Button { model.toast = nil; open(id) } label: {
+                        Text("Open").font(.geist(13, 500)).foregroundStyle(c.fg).padding(.horizontal, 12).frame(minHeight: 40)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .foregroundStyle(Chrome.dark.fg)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(Chrome.dark.surface, in: RoundedRectangle(cornerRadius: 10))
-            .padding(.bottom, 20)
+            .padding(.leading, 16).padding(.trailing, 4)
+            .frame(minHeight: 48)
+            .background(c.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(c.line, lineWidth: 1))
+            .padding(.horizontal, 20).padding(.vertical, 12)
             .transition(.opacity)
             .id(t.id)
         }
     }
 }
 
-/// Cover image, or a typographic cover in the fallback palette.
+/// Cover image, or the phone's typographic cover (TypographicCover in LibraryScreen.kt).
 struct CoverView: View {
     let book: Book
 
@@ -180,22 +254,27 @@ struct CoverView: View {
                 if let path = book.coverPath, let img = CoverCache.image(path) {
                     Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
                 } else {
-                    let bg = coverPalette[book.id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % coverPalette.count]
-                    ZStack(alignment: .topLeading) {
-                        Color(hex: bg)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(book.title).font(.custom("Literata", size: max(11, geo.size.width / 9))).lineLimit(5)
-                            if let a = book.author { Text(a).font(.geist(max(9, geo.size.width / 14))).opacity(0.75).lineLimit(2) }
-                        }
-                        .foregroundStyle(coverInk)
-                        .padding(geo.size.width / 10)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(book.title).font(.geist(11.5, 600)).lineSpacing(2.5)
+                        Spacer(minLength: 0)
+                        if let a = book.author { Text(a).font(.geist(8.5)).opacity(0.7) }
                     }
+                    .foregroundStyle(coverInk)
+                    .padding(.horizontal, 9).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color(hex: coverPalette[Int(kotlinHash(book.id).magnitude % UInt32(coverPalette.count))]))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .background(Chrome.dark.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
+}
+
+/// Kotlin's String.hashCode, so a book gets the same fallback colour as on the phone.
+func kotlinHash(_ s: String) -> Int32 {
+    s.utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) }
 }
 
 @MainActor

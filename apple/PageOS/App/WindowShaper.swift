@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Sizes and titles the window it sits in. The reader is phone-shaped: 9:16 (18:16 with two
+/// Sizes and titles the window it sits in. Library and reader are phone-shaped: 9:16 (18:16 with two
 /// pages), opening at 450×800 pt and keeping its ratio on resize. Catalyst has no aspect-ratio
 /// API, so the NSWindow is reached through the Objective-C runtime and matched by its title.
 struct WindowShaper: UIViewRepresentable {
@@ -42,8 +42,10 @@ struct WindowShaper: UIViewRepresentable {
             appliedKind = kind
             switch kind {
             case .library:
-                scene.sizeRestrictions?.minimumSize = CGSize(width: 560, height: 480)
-                if first { force(scene, CGSize(width: 900, height: 680), min: CGSize(width: 560, height: 480), max: CGSize(width: 4000, height: 4000)) }
+                // The phone's Library: same shape as a reader, no title bar.
+                if let titlebar = scene.titlebar { titlebar.titleVisibility = .hidden; titlebar.toolbar = nil }
+                if first { force(scene, CGSize(width: 450, height: 800), min: CGSize(width: 315, height: 560), max: CGSize(width: 900, height: 1600)) }
+                lockAspect(CGSize(width: 9, height: 16))
             case let .reader(two):
                 if let titlebar = scene.titlebar { titlebar.titleVisibility = .hidden; titlebar.toolbar = nil }
                 let size = two ? CGSize(width: 900, height: 800) : CGSize(width: 450, height: 800)

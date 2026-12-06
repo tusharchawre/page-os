@@ -12,12 +12,12 @@ A native-feeling Mac reader with the same promise as the Android app: drop an EP
 |---|---|---|
 | Import | picker, share sheet, "Open with" | Open panel (⌘O), drag-and-drop onto the window or Dock icon, Finder "Open With PageOS", Share menu |
 | Shelf | grid, covers, Continue Reading, filters, sort, long-press menu | same, plus a sidebar for filters and a right-click menu |
-| Reading | tap thirds, swipe, immersive, resume, skip cover page | arrow keys / space / trackpad swipe / click margins, full screen, resume, **two-page spread in wide windows** |
+| Reading | tap thirds, swipe, immersive, resume, skip cover page | arrow keys / space / trackpad swipe / click margins, full screen, resume, **single page by default** (two-page spread only as an Aa option) |
 | Settings | Aa sheet: font, size, spacing, margins, justify, 4 themes, brightness | Aa popover (no brightness), ⌘+ / ⌘− / ⌘0 for size, trackpad pinch for size |
 | Navigation | overlay, scrubber with chapter ticks, contents, bookmarks | toolbar and scrubber shown on mouse move, contents sidebar (⌘⌥S), bookmarks (⌘D) |
 | Tools | highlights, notes, define, search | same; **Define uses the macOS system dictionary (offline)**; search with ⌘F |
 
-**Non-goals for Mac v1:** sync with the phone, iCloud, PDF/MOBI (they follow the Android "universal reader" phase), DRM'd books, App Store release.
+**Non-goals for Mac v1:** iCloud, PDF/MOBI (they follow the Android "universal reader" phase), DRM'd books, App Store release.
 
 ## 2. Approach (decide with a 1-day spike first)
 
@@ -91,8 +91,8 @@ Source of truth for look: the design canvas (link in `CLAUDE.md`, owner-only) an
 
 Mac-specific:
 - **Library window:** sidebar (All / Reading / Unread / Finished, sort), cover grid that reflows with window width, Continue Reading row on top. Toolbar: search, +.
-- **Reader window:** one window per book (⌘-click a cover opens another). Chrome hidden while reading; moving the mouse reveals a slim toolbar (back to library, title, bookmark, contents, Aa, search) and the bottom scrubber, which fade out after ~2 s. Full screen (⌃⌘F) is the "immersive" mode.
-- **Spread:** two pages side by side when the window is wider than ~1100 pt (Readium `spread` preference), single page otherwise.
+- **Reader window:** phone-shaped by default: opens at 450×800 pt and keeps a 9:16 ratio on resize (user decision 2026-12-06; Catalyst has no aspect-ratio API, so set `NSWindow.contentAspectRatio` from a small AppKit bundle). One window per book (⌘-click a cover opens another). Chrome hidden while reading; moving the mouse reveals a slim toolbar (back to library, title, bookmark, contents, Aa, search) and the bottom scrubber, which fade out after ~2 s. Full screen (⌃⌘F) is the "immersive" mode.
+- **Spread:** single page by default (Readium `columnCount = .one` for reflowable books, `spread = .never` for fixed layout; the line length is capped so wide windows don't get long lines). Two-page spread is an opt-in Aa toggle (user decision 2026-12-06).
 - **Define:** selection context menu → Define shows a popover with the **system dictionary** (offline: `DCSCopyTextDefinition`, or the system "Look Up" panel). No network needed on Mac.
 
 ### Keyboard and trackpad
@@ -115,7 +115,7 @@ Each one ends with something that runs on the Mac. Commit at the end of each and
 1. **Skeleton:** XcodeGen project, Catalyst target, GRDB schema (4 tables), tokens and fonts, empty Library window, app icon from `docs/logo.svg`. Builds with `xcodebuild` from the CLI.
 2. **Import + shelf:** ⌘O, drag-and-drop, Finder "Open With" (UTType `org.idpf.epub-container`), copy to Application Support, SHA-256 dedupe, metadata and cover via Readium, grid, Continue Reading, filters/sort, right-click menu (details, mark finished/unread, delete), "Added *Title*" toast.
 3. **Reader core:** `ReaderEngine` + Readium implementation, reader window, keys/swipe/margin clicks, skip cover-only first page, save position debounced 500 ms and on window close/app quit, resume, footer "chapter · %". Test: open, turn 5 pages, quit, reopen → same page.
-4. **Polish:** Aa popover (font, size, spacing, margins, justify, theme) applied live, pinch + ⌘+/− size, toolbar/scrubber with chapter ticks, contents sidebar, bookmarks, time left from reading sessions, spread in wide windows, full screen.
+4. **Polish:** Aa popover (font, size, spacing, margins, justify, theme) applied live, pinch + ⌘+/− size, toolbar/scrubber with chapter ticks, contents sidebar, bookmarks, time left from reading sessions, optional spread toggle (default single page), full screen.
 5. **Tools:** selection menu (Highlight / Define / Copy), highlight colours + notes + list, system-dictionary Define popover, ⌘F search grouped by chapter.
 
 ## 6. Engineering rules
@@ -143,4 +143,19 @@ Each one ends with something that runs on the Mac. Commit at the end of each and
 | Trackpad pinch competing with WKWebView zoom | Disable web zoom; handle magnification above the navigator, as Android does with its pinch layer |
 | System dictionary API availability under Catalyst | If `DCSCopyTextDefinition` isn't usable, fall back to `UIReferenceLibraryViewController`, then to the same dictionaryapi.dev lookup Android uses |
 | Repo layout | Recommended: `apple/` folder in this repo, so docs, design tokens, fonts and schema stay shared. Ask the user if they prefer a separate repo |
-| Sync between phone and Mac | Out of scope; keep JSON locator and schema compatibility so it's possible later |
+| Sync between phone and Mac | In scope (2026-12-06): see section 9 |
+
+## 9. Sync: phone ↔ Mac and Focus Protocol (decided 2026-12-06)
+
+PageOS rides **Focus Protocol's (FP) existing phone↔Mac pairing** (`focus-protocol/src/sync/`, `mac/server.ts`); it gets no pairing of its own.
+
+**Path:** PageOS phone ⇄ (Android ContentProvider) ⇄ FP phone ⇄ (FP Wi-Fi sync) ⇄ FP Mac server ⇄ (loopback API) ⇄ PageOS Mac.
+
+- **What syncs:** books (matched by `fileHash`; progress, last position, status), bookmarks, highlights, reading sessions; the EPUB files themselves once per hash (FP server gets a file endpoint).
+- **Stable ids:** PageOS rows get a `uid` (UUID) so the same bookmark/highlight/session matches on both devices (Room v2 migration). Positions stay the engine-neutral JSON both apps already share.
+- **In FP:** new `reading_*` tables added to FP's sync table list (last write wins, deletes as tombstones, sessions append-only). FP's own data rules are untouched.
+- **Pages → FP habit, additive only.** Pages read in PageOS are *added* to the FP reading habit (a `count` habit, unit pages) as extra append-only `habit_log` rows (`source = 'auto'`), written once by the device the session happened on. Manual logging for physical books keeps working exactly as today; nothing in FP is replaced. FP only gains a setting: which habit PageOS adds to.
+- **Page unit:** Readium positions (~1,024 characters ≈ a paperback page), counted only for forward page turns within a session (TOC/scrubber jumps don't count). Same number on phone and Mac, independent of font size or spread. Stored per session as `positionsRead`.
+- **Not in PageOS:** no FP goal display inside PageOS.
+
+Order of work: (1) Mac spike → Mac milestones; (2) PageOS Android: Room v2 (`uid`, `positionsRead`, change log) + exported provider; (3) FP: migration + provider bridge in its Kotlin module + habit picker; (4) FP Mac server loopback API + file transfer; (5) PageOS Mac sync client.

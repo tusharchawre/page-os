@@ -20,6 +20,8 @@ Native Android (Kotlin) EPUB reader with a Kindle feel. Fully offline, one perso
 ./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk   # signed release (app.pageos)
 ~/Library/Android/sdk/platform-tools/adb devices
 ```
+**Mac app (`apple/`, Catalyst + Readium Swift):** `cd apple && xcodegen generate && xcodebuild -project PageOS.xcodeproj -scheme PageOS -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath build/dd build test` (outside the sandbox). App: `apple/build/dd/Build/Products/Debug-maccatalyst/PageOS.app`. Plan and sync design: `docs/MAC_PORT.md`. Only `apple/PageOS/Reader/Readium/` imports Readium.
+
 **Gradle gotchas (this Mac):** run Gradle outside the Claude Code sandbox (`dangerouslyDisableSandbox`) — inside it the JVM has no network, and a daemon started there poisons later builds (`pkill -f GradleDaemon` to recover). The wrapper can't download Gradle itself (Java times out on GitHub's redirect); `~/.gradle/wrapper/dists/gradle-8.14.3-bin/` was seeded by hand.
 Toolchain is pinned by Readium 3.3.0 (Kotlin 2.3 metadata, compileSdk 36, desugaring). Readium 3.4 needs compileSdk 37; Hilt ≥2.59 needs AGP 9.
 

@@ -51,6 +51,18 @@ Phases from the spec. Each ends with something usable on the phone.
 - Signed release (R8-minified, 6 MB) installed on the phone as "PageOS" (app.pageos); debug builds install beside it as "PageOS dev" (app.pageos.debug)
 - Smoke-tested release: picker import + cover, open, page turns, overlay, resume after kill, selection menu, Define
 
+## Mac app (apple/) — Catalyst + Readium Swift 3.11.1  ✅ M0–M5 built (2026-12-06)
+- M0 spike passed on Catalyst (open, paginate, resume, live prefs, highlight, search); user checked keys/rendering by hand
+- Decisions (2026-12-06): **single page by default** (Readium `columnCount = .one`; `spread` only affects fixed layout), two pages is an Aa toggle; **reader window phone-shaped**: opens 450×800, keeps 9:16 (18:16 with two pages) via `NSWindow.contentAspectRatio` reached by KVC, matched by window title (`App/WindowShaper.swift`)
+- Library window: sidebar filters with counts + sort, search, cover grid, Continue Reading, right-click menu (Open, Details, Mark finished/unread, Delete), import by ⌘O / + / drag-and-drop / Finder "Open With" (opens the book), "Added *Title* · Open" toast, SHA-256 dedupe, covers → JPEG ≤1200
+- Reader window (one per book, restored on relaunch): arrows/space/swipe/edge clicks (Readium `DirectionalNavigationAdapter`), middle click or pointer movement shows chrome (top: library, title, bookmark; bottom: chapter · time left, %, scrubber with chapter ticks, Contents / Search / Aa popovers), footer "chapter · %", skips cover-only first pages, position saved debounced 500 ms + on close/quit
+- Aa: theme (4), size (slider, A−/A+, ⌘+/⌘−/⌘0, trackpad pinch with "Text N%" pill), font (Literata / Source Serif 4 / Atkinson, bundled), line spacing, margins, justify, two pages; global prefs in UserDefaults, live in every window
+- Tools: selection menu Copy / Look Up (macOS dictionary, offline) / Highlight (⇧⌘H); highlights in 4 colours drawn behind text (multiply on light, lifted on dark), click → editor (colour, note, copy, delete); Contents tabs Chapters / Bookmarks (⌘D) / Highlights; search (⌘F, ⌘G next) grouped by chapter
+- Data: GRDB, same 4 tables/columns as Room v1 + `reading_sessions.positionsRead` (Readium positions ≈ paperback pages; the unit for Focus Protocol later); files in ~/Library/Application Support/PageOS/
+- Tests: 14 XCTest cases porting the Android pure-logic tests + DB cascade
+- Not done yet: Share-menu import, sandbox (off: ad-hoc signed local app), Release archive check, phone↔Mac + Focus Protocol sync (docs/MAC_PORT.md §9)
+- Fixed while testing: running as scaled iPad idiom (TARGETED_DEVICE_FAMILY must be set on the target); library window caught the reader's aspect lock; "Open With" dropped when a reader window was in front
+
 ## Phase 6 — Optional (PDF, stats export)
 
 ## Later — universal reader (requested 2026-12-06, after v1)
